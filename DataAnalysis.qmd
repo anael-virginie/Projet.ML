@@ -85,19 +85,83 @@ Les variables sont réparties en quatre groupes :
 # 1. Poser le probeleme:
 -> The question is then to propose machine learning algorithms to predict the cover type from cartographic variables only (no remotely sensed data).
 -> Classification
-
+git
 
 # 2. Comprendre les données
 ## a. Analyse exploratoires
 ### Variable binaire: soil_vars
 
 ### Variable topographiques: topographic_vars
+```{r}
+covtype %>%
+  dplyr::select(all_of(topographic_vars)) %>%
+  pivot_longer(cols = everything(), names_to = "Variable", values_to = "Valeur") %>%
+  ggplot(aes(x = Valeur)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  facet_wrap(~ Variable, scales = "free") +
+  scale_x_continuous(labels = label_number(big.mark = " ")) + # Séparateur de milliers (ex: 3 000 au lieu de 3000)
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 30, hjust = 1, size = 8), # Inclinaison à 45°
+    panel.spacing = unit(1, "lines") # Espacement entre les facettes
+  ) +
+  labs(
+    title = "Distribution des variables topographiques",
+    x = "Valeur",
+    y = "Effectif"
+  )
+```
+```{r}
+topo_recap <- psych::describe(covtype[, topographic_vars, with = FALSE])
+topo.flt_recap <- topo_recap[, c("mean", "sd", "median", "min", "max", "se", "kurtosis")]
+print(topo.flt_recap)
+```
+```{r}
+topo_cor <- cor(covtype[,topographic_vars, with=FALSE], method = "spearman")
+#corrplot::corrplot(topo_cor)
+```
 
 ### Variable a expliquer : Cover_type
+Il s'agit d'une variable qualitative à 7 classes fortement déséquilibrée. Les catégories 1 et 2 concentrent la grande majorité des effectifs, à l'opposé de la classe 4 qui ne compte que 2 747 échantillons.
+```{r}
+# freq_table <- covtype[, .(
+#   Effectif = .N,
+#   Pourcentage = round((.N / nrow(covtype)) * 100, 2)
+# ), by = Cover_Type][order(Cover_Type)]
+# 
+# freq_table
+```
 
-
+```{r}
+covtype %>%
+  ggplot(aes(x = Cover_Type, fill = Cover_Type)) +
+  geom_bar() +
+  geom_text(stat = "count", aes(label = after_stat(count)), vjust = -0.5, size = 3.5) +
+  theme_minimal() +
+  theme(legend.position = "none") +
+  labs(
+    title = "Distribution des classes Cover_Type",
+    x = "Cover Type",
+    y = "Effectif"
+  )
+```
 
 # 3. Diviser les données
+Pour homogeniser les classes nous avons decider de prendre 2000 variabels pour chaque classe ce qui correspond a 72.80% 
+
+```{r}
+covtype_std <- covtype %>%
+  mutate(across(all_of(topographic_vars), scale))
+
+n.samples <- 2000
+covtype_subset <- list()
+for (i in 1:10) {
+  set.seed(9 + i) 
+  covtype_subset[[i]] <- covtype[, .SD[sample(.N, min(.N, n.samples))], by = Cover_Type]
+}
+```
+
+
 
 
 
