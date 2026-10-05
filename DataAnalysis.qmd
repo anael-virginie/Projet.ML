@@ -12,24 +12,36 @@ format: html
 #| message: false
 #| warning: false
 
+# Modèles
+library(glmnet)
+library(ranger)
+library(rpart)
+
+# Parallélisation
+library(doParallel)
+
+# 
 library(data.table)
+library(dplyr)
+library(tidymodels)
+library(mixOmics)
+
 ```
 # Documentation du jeu de données
 
 ```{r}
 info_lines <- readLines("data/covtype.info")
-
-head(info_lines, 30)
+#head(info_lines, 30)
 ```
 
-## Importation des données
+# Importation des données
 
 ```{r}
 covtype <- fread("data/covtype.data.gz", header = FALSE)
 
 dim(covtype)
 
-#View(covtype)
+# View(covtype)
 ```
 
 Le jeu de données contient 581 012 observations et 55 variables.
@@ -50,25 +62,29 @@ topographic_vars <- c(
   "Horizontal_Distance_To_Fire_Points"
 )
 
-soil_vars <- paste0("Soil_Type_", 1:40)
-
 wilderness_vars <- paste0("Wilderness_Area_", 1:4)
+
+soil_vars <- paste0("Soil_Type_", 1:40)
 
 cover_type <- "Cover_Type"
 
 colnames(covtype) <- c(
   topographic_vars,
-  soil_vars,
   wilderness_vars,
+  soil_vars,
   cover_type
 )
+
+# Variable cible = variable qualitative à 7 classes
+covtype$Cover_Type <- factor(covtype$Cover_Type)
+covtype[, Cover_Type := factor(Cover_Type)]
 ```
 
 Les variables sont réparties en quatre groupes :
 
 - 10 variables topographiques ;
-- 40 variables binaires correspondant aux types de sols ;
 - 4 variables binaires correspondant aux zones sauvages ;
+- 40 variables binaires correspondant aux types de sols ;
 - `Cover_Type`, la variable à expliquer.
 
 ## Vérification des données
@@ -76,19 +92,9 @@ Les variables sont réparties en quatre groupes :
 ```{r}
 head(covtype)
 
-summary(covtype)
+#summary(covtype)
 
-# mosaic plot @P ?
+table(covtype$Cover_Type)
+
+prop.table(table(covtype$Cover_Type))
 ```
-
-# Exploration des données
-
-```{r}
-hist(
-  covtype$Horizontal_Distance_To_Roadways,
-  main = "Distribution de la distance horizontale aux routes",
-  xlab = "Distance horizontale aux routes",
-  ylab = "Effectif"
-)
-```
-
