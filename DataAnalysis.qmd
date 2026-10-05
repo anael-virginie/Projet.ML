@@ -3,11 +3,8 @@ title: "Analyse du jeu de données Covertype"
 author: "Paul Laporte, Anael Lenquette"
 format: html
 ---
-
-# Importation et préparation des données
-
+#0. Importation et préparation des données
 ## Chargement des packages
-
 ```{r}
 #| message: false
 #| warning: false
@@ -27,15 +24,13 @@ library(tidymodels)
 library(mixOmics)
 
 ```
-# Documentation du jeu de données
-
+## Documentation du jeu de données
 ```{r}
 info_lines <- readLines("data/covtype.info")
 #head(info_lines, 30)
 ```
 
-# Importation des données
-
+## Importation des données
 ```{r}
 covtype <- fread("data/covtype.data.gz", header = FALSE)
 
@@ -46,7 +41,7 @@ dim(covtype)
 
 Le jeu de données contient 581 012 observations et 55 variables.
 
-## Nom des variables
+### Nom des variables
 
 ```{r}
 topographic_vars <- c(
@@ -87,14 +82,22 @@ Les variables sont réparties en quatre groupes :
 - 40 variables binaires correspondant aux types de sols ;
 - `Cover_Type`, la variable à expliquer.
 
-## Vérification des données
+# 1. Poser le probeleme:
+-> The question is then to propose machine learning algorithms to predict the cover type from cartographic variables only (no remotely sensed data).
+-> Classification
 
-```{r}
-head(covtype)
 
-#summary(covtype)
+# 2. Comprendre les données
+## a. Analyse exploratoires
+### Variable binaire: soil_vars
 
-table(covtype$Cover_Type)
+### Variable topographiques: topographic_vars
 
-prop.table(table(covtype$Cover_Type))
-```
+### Variable a expliquer : Cover_type
+
+
+
+# 3. Diviser les données
+
+
+
