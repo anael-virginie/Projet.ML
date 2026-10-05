@@ -8,6 +8,7 @@ format: html
 ```{r}
 #| message: false
 #| warning: false
+#| echo: false
 
 # Modèles
 library(glmnet)
@@ -21,7 +22,7 @@ library(doParallel)
 library(data.table)
 library(dplyr)
 library(tidymodels)
-library(mixOmics)
+library(psych)
 
 ```
 ## Documentation du jeu de données
@@ -111,6 +112,7 @@ covtype %>%
     y = "Effectif"
   )
 ```
+
 ```{r}
 topo_recap <- psych::describe(covtype[, topographic_vars, with = FALSE])
 topo.flt_recap <- topo_recap[, c("mean", "sd", "median", "min", "max", "se", "kurtosis")]
@@ -151,17 +153,103 @@ Pour homogeniser les classes nous avons decider de prendre 2000 variabels pour c
 
 ```{r}
 covtype_std <- covtype %>%
-  mutate(across(all_of(topographic_vars), scale))
+  mutate(across(all_of(topographic_vars), scale)) %>%
+  mutate(
+    row_id = row_number(),
+    across(all_of(topographic_vars), scale))
 
 n.samples <- 2000
+n.test <- 747
+
 covtype_subset <- list()
+
 for (i in 1:10) {
-  set.seed(9 + i) 
-  covtype_subset[[i]] <- covtype[, .SD[sample(.N, min(.N, n.samples))], by = Cover_Type]
+
+  set.seed(9 + i)
+
+  tmp <- covtype_std %>%
+    group_by(Cover_Type) %>%
+    slice_sample(prop = 1) %>%
+    mutate(sample_id = row_number()) %>%
+    ungroup()
+
+  covtype_subset[[i]] <- list(
+
+    train = tmp %>%
+      filter(sample_id <= n.samples) %>%
+      dplyr::select(-sample_id),
+
+    test = tmp %>%
+      filter(
+        sample_id > n.samples,
+        sample_id <= n.samples + n.test
+      ) %>%
+      dplyr::select(-sample_id)
+  )
 }
+
+# covtype_subset[[1]]$train %>%
+#   count(Cover_Type)
+# covtype_subset[[1]]$test %>%
+#   count(Cover_Type)
 ```
 
+```{r}
+train_list <- lapply(
+  covtype_subset,
+  function(x) x$train
+)
 
+names(train_list) <- paste0("Subset_", 1:10)
+
+overlap_by_class <- expand.grid(
+  dataset1 = names(train_list),
+  dataset2 = names(train_list),
+  stringsAsFactors = FALSE
+) %>%
+  rowwise() %>%
+  do({
+    
+    d1 <- train_list[[.$dataset1]]
+    d2 <- train_list[[.$dataset2]]
+    
+    classes <- sort(unique(c(d1$Cover_Type, d2$Cover_Type)))
+    
+    data.frame(
+      dataset1 = .$dataset1,
+      dataset2 = .$dataset2,
+      Cover_Type = classes,
+      shared_ids = sapply(classes, function(cl) {
+        
+        ids1 <- d1$row_id[d1$Cover_Type == cl]
+        ids2 <- d2$row_id[d2$Cover_Type == cl]
+        
+        length(intersect(ids1, ids2))
+      })
+    )
+  }) %>%
+  ungroup()
+
+ggplot(
+  overlap_by_class,
+  aes(dataset1, dataset2, fill = shared_ids)
+) +
+  geom_tile() +
+  geom_text(aes(label = shared_ids), size = 3) +
+  facet_wrap(~ Cover_Type) +
+  labs(
+    x = NULL,
+    y = NULL,
+    fill = "Shared row_ids"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(
+      angle = 45,
+      hjust = 1
+    )
+  )
+```
 
 
 
