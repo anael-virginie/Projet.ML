@@ -276,5 +276,65 @@ Le chevauchement entre sous-échantillons varie selon la classe de `Cover_Type` 
 knitr::kable(overlap_resume, col.names = c("Cover_Type", "Chevauchement moyen", "Max", "% moyen"))
 ```
 
+# 4. Modélisation : commencer par baseline
+## Subset de 100 
+On va prendre du premier `covtype_subset` les 100 premieres lignes de chacune pour faire des tests
+```{r}
+library(tidymodels)
+set.seed(123)
+covtype_subset_100_train <- covtype_subset[[1]]$train %>%
+  group_by(Cover_Type) %>%
+  slice_sample(n = 100)
 
+covtype_subset_100_test <- covtype_subset[[1]]$test %>%
+  group_by(Cover_Type) %>%
+  slice_sample(n = 100)
+```
 
+## Regresion logistique multinomial de lasso
+```{r}
+predictors <- c(topographic_vars, wilderness_vars, soil_vars)
+
+train_i <- covtype_subset_100_train
+test_i  <- covtype_subset_100_test
+
+x_train <- as.matrix(train_i[, predictors])
+y_train <- droplevels(train_i$Cover_Type)  
+
+x_test <- as.matrix(test_i[, predictors])
+y_test <- droplevels(test_i$Cover_Type)
+
+# 1. Validation croisée pour choisir le meilleur lambda (force de pénalisation)
+set.seed(9)
+cv_lasso <- cv.glmnet(
+  x_train, y_train,
+  family = "multinomial",
+  alpha = 1,                     # alpha = 1 -> lasso
+  type.multinomial = "grouped",  # pénalise ensemble les coefficients d'une même variable à travers les classes
+  maxit = 500000,                # plus d'itérations autorisées pour la convergence
+  thresh = 1e-5                  # seuil de convergence légèrement assoupli
+)
+
+# 2. Lambda optimal
+cv_lasso$lambda.min   # lambda qui minimise l'erreur
+cv_lasso$lambda.1se   # lambda plus parcimonieux (modèle plus simple, erreur proche du minimum)
+
+# 3. Coefficients retenus, extraits directement de cv_lasso (pas de nouveau glmnet() à un seul lambda)
+coef(cv_lasso, s = "lambda.min")
+
+# Nombre de variables retenues (non-nulles) — avec type.multinomial="grouped",
+# une variable est soit gardée soit éliminée pour toutes les classes à la fois
+coefs_mat <- as.matrix(coef(cv_lasso, s = "lambda.min")[[1]])
+vars_retenues <- setdiff(rownames(coefs_mat)[coefs_mat[, 1] != 0], "(Intercept)")
+length(vars_retenues)
+vars_retenues
+
+# 4. Prédictions sur le jeu de test
+pred_class <- predict(cv_lasso, newx = x_test, s = "lambda.min", type = "class")
+pred_proba <- predict(cv_lasso, newx = x_test, s = "lambda.min", type = "response")
+
+# 5. Évaluation
+table(Predit = pred_class, Observe = y_test)
+mean(pred_class == y_test)  # accuracy
+
+```
