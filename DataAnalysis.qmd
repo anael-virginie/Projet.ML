@@ -43,7 +43,8 @@ dim(covtype)
 Le jeu de données contient 581 012 observations et 55 variables.
 
 ### Nom des variables
-
+Le jeu de données contient `r format(nrow(covtype), big.mark = " ")` observations
+et `r ncol(covtype)` variables.
 ```{r}
 topographic_vars <- c(
   "Elevation",
@@ -78,9 +79,9 @@ covtype[, Cover_Type := factor(Cover_Type)]
 
 Les variables sont réparties en quatre groupes :
 
-- 10 variables topographiques ;
-- 4 variables binaires correspondant aux zones sauvages ;
-- 40 variables binaires correspondant aux types de sols ;
+- `r length(topographic_vars)` variables topographiques ;
+- `r length(wilderness_vars)` variables binaires correspondant aux zones sauvages ;
+- `r length(soil_vars)` variables binaires correspondant aux types de sols ;
 - `Cover_Type`, la variable à expliquer.
 
 # 1. Poser le probeleme:
@@ -124,7 +125,8 @@ topo_cor <- cor(covtype[,topographic_vars, with=FALSE], method = "spearman")
 ```
 
 ### Variable a expliquer : Cover_type
-Il s'agit d'une variable qualitative à 7 classes fortement déséquilibrée. Les catégories 1 et 2 concentrent la grande majorité des effectifs, à l'opposé de la classe 4 qui ne compte que 2 747 échantillons.
+Il s'agit d'une variable qualitative à `r nlevels(covtype$Cover_Type)` classes fortement déséquilibrée. Les catégories 1 et 2 concentrent la grande majorité des effectifs (`r format(max(table(covtype$Cover_Type)), big.mark = " ")` et `r format(sort(table(covtype$Cover_Type), decreasing = TRUE)[2], big.mark = " ")` observations respectivement), à l'opposé de la classe `r names(which.min(table(covtype$Cover_Type)))` qui ne compte que `r format(min(table(covtype$Cover_Type)), big.mark = " ")` échantillons.
+
 ```{r}
 # freq_table <- covtype[, .(
 #   Effectif = .N,
@@ -149,8 +151,6 @@ covtype %>%
 ```
 
 # 3. Diviser les données
-Pour homogeniser les classes nous avons decider de prendre 2000 variabels pour chaque classe ce qui correspond a 72.80% 
-
 ```{r}
 covtype_std <- covtype %>%
   mutate(across(all_of(topographic_vars), scale)) %>%
@@ -193,8 +193,16 @@ for (i in 1:10) {
 # covtype_subset[[1]]$test %>%
 #   count(Cover_Type)
 ```
+Afin d'homogénéiser les effectifs entre classes, un sous-échantillonnage stratifié a été réalisé : `r n.samples` observations par classe ont été retenues pour l'entraînement, ce qui correspond à `r round(100 * n.samples / min(table(covtype$Cover_Type)), 1)`% de l'effectif de la classe la moins représentée (`Cover_Type = r names(which.min(table(covtype$Cover_Type)))`, `r format(min(table(covtype$Cover_Type)), big.mark = " ")`observations).
 
+
+## Vérification du chevauchement entre sous-échantillons
+suffisamment indépendants les uns des autres pour garantir une évaluation
+robuste des modèles. Afin de le vérifier, le nombre d'observations communes
+(même `row_id`) entre chaque paire de sous-échantillons d'entraînement a été
+calculé, pour chaque classe de `Cover_Type` (@fig-overlap-subsets).
 ```{r}
+#| label: fig-overlap-subsets
 train_list <- lapply(
   covtype_subset,
   function(x) x$train
@@ -249,6 +257,23 @@ ggplot(
       hjust = 1
     )
   )
+
+overlap_resume <- overlap_by_class %>%
+  filter(dataset1 != dataset2) %>%
+  group_by(Cover_Type) %>%
+  summarise(
+    moyenne = round(mean(shared_ids), 1),
+    max = max(shared_ids),
+    pct_moyenne = round(100 * mean(shared_ids) / n.samples, 1)
+  )
+```
+
+Le chevauchement entre sous-échantillons varie selon la classe de `Cover_Type` (@tbl-overlap-resume). Les classes 4 et 5 présentent un recouvrement nettement plus élevé que les autres, avec en moyenne `r overlap_resume$moyenne[overlap_resume$Cover_Type == 4]` et `r overlap_resume$moyenne[overlap_resume$Cover_Type == 5]` observations partagées entre deux tirages respectivement (soit `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 4]` % et `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 5]` % des `r n.samples` observations retenues). Cela s'explique par le faible effectif total de ces classes dans le jeu de données, qui limite le nombre de combinaisons possibles lors du sous-échantillonnage aléatoire et augmente la probabilité de ré-échantillonner les mêmes observations d'un tirage à l'autre. Les autres classes, bien plus représentées dans le jeu de données complet, affichent un recouvrement nettement plus faible, confirmant que les dix tirages y explorent des portions largement différentes des données disponibles.
+```{r}
+#| label: tbl-overlap-resume
+#| message: false
+#| warning: false
+knitr::kable(overlap_resume, col.names = c("Cover_Type", "Chevauchement moyen", "Max", "% moyen"))
 ```
 
 
