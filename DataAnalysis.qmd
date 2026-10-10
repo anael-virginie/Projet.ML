@@ -23,6 +23,9 @@ library(doParallel)
 # 
 library(data.table)
 library(psych)
+library(FactoMineR)
+library(factoextra)
+library(vcd)
 
 ```
 ## Documentation du jeu de données
@@ -93,6 +96,15 @@ git
 ## a. Analyse exploratoires
 ### Variable binaire: soil_vars
 
+### Variable binaire : Wilderness_Area
+```{r}
+# Mosaic plot pour chaque Area 
+mosaic(~ Cover_Type + Wilderness_Area_1, data = covtype)
+mosaic(~ Wilderness_Area_2 + Cover_Type, data = covtype)
+mosaic(~ Wilderness_Area_3 + Cover_Type, data = covtype)
+mosaic(~ Wilderness_Area_4 + Cover_Type, data = covtype)
+```
+
 ### Variable topographiques: topographic_vars
 ```{r}
 covtype %>%
@@ -122,6 +134,47 @@ print(topo.flt_recap)
 ```{r}
 topo_cor <- cor(covtype[,topographic_vars, with=FALSE], method = "spearman")
 #corrplot::corrplot(topo_cor)
+```
+
+```{R}
+### Analyses multivariées préalables : ACP sur les variables topographiques
+
+# Extraction variables topographiques 
+topographic_vars <- covtype[, 1:10]        
+
+# Simplification noms colonnes
+colnames(topographic_vars) <- c(
+  "Elevation",
+  "Aspect",
+  "Slope",
+  "Horz_Dist_Hydro",
+  "Vert_Dist_Hydro",
+  "Horz_Dist_Road",
+  "Hillshade_9am",
+  "Hillshade_Noon",
+  "Hillshade_3pm",
+  "Horz_Dist_Fire"
+)
+
+# Échantillonnage 
+taille_voulue <- 100 # voir pour un plus grand échantillon (ex 5000)
+taille_reelle <- min(taille_voulue, nrow(topographic_vars))
+
+set.seed(9) 
+indices <- sample(1:nrow(topographic_vars), taille_reelle)
+
+topo_echantillon  <- topographic_vars[indices, ]
+
+# ACP
+resultat_acp <- PCA(topo_echantillon, scale.unit = TRUE, graph = FALSE)
+
+# Graphique ACP
+p_var <- fviz_pca_var(resultat_acp,
+                      col.var = "contrib",
+                      gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),
+                      repel = TRUE) +
+  ggtitle("")
+p_var
 ```
 
 ### Variable a expliquer : Cover_type
