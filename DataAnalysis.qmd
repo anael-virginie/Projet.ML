@@ -600,16 +600,17 @@ fit_lasso <- function(train_data,
                       chosen_predictors,
                       model_name = "Multinomial Lasso",
                       lambdas = c("lambda.min", "lambda.1se"),
-                      seed = 9) {
+                      seed = 9,
+                      parallel = FALSE) {    
 
-  # 1. Cross-validation (done once)
   set.seed(seed)
   cv_model <- cv.glmnet(
     as.matrix(train_data[, chosen_predictors]),
     droplevels(train_data$Cover_Type),
     family = "multinomial",
     alpha = 1,
-    type.multinomial = "grouped" # ⚠️⚠️⚠️ QUESTION: ON FAIT PAR CLASSE DE FAOCN INDIVIDUELLE OU PAS....? 
+    type.multinomial = "grouped",
+    parallel = parallel   
   )
 
   # 2. Test data
@@ -672,10 +673,31 @@ covtype_subset_100_test <- covtype_subset[[1]]$test %>%
 baseline_lasso <- fit_lasso(
   train_data = covtype_subset_100_train,
   test_data = covtype_subset_100_test,
-  chosen_predictors = predictors)
+  chosen_predictors = predictors,
+  seed = 9+1)
+
+outdir <- "results.objects"
+n.test.run <- 1   #  length(covtype_subset) 
+cache_env <- new.env()
+lasso_100_fit <- lapply(seq_len(n.test.run), function(i) {
+  compute_or_load(
+    object_name  = paste0("lasso_100_fit_", i),
+    path         = file.path(outdir, sprintf("lasso_100_fit_%02d.rds", i)),
+    notify_label = paste("LASSO 100 subset", i),
+    envir        = cache_env,
+    compute      = function() fit_lasso(
+      train_data        = covtype_subset_100_train, 
+      test_data         = covtype_subset_100_test, 
+      chosen_predictors = predictors,
+      seed              = 9 + i
+    )
+  )
+})
 
 plot(baseline_lasso$model)
-baseline_lasso$model$lambda.min #gauche
+plot(lasso_100_fit[[1]]$model)
+
+lasso_100_fit[[1]]$model$lambda.1se #droite
 baseline_lasso$model$lambda.1se #droite
 
 baseline_lambda_min_metrics <- evaluate_model(
@@ -969,4 +991,150 @@ rf_test_metrics
 
 ```
 
-## c. Batch test
+## c. Batch test 
+```{r}
+compute_or_load <- function(object_name,
+                            path = NULL,
+                            compute,
+                            envir = .GlobalEnv,
+                            notify_label = NULL,
+                            force = FALSE) {
+  is_keras_path <- !is.null(path) && grepl("\\.keras$", path, ignore.case = TRUE)
+
+  notify <- function(msg) {
+    if (!is.null(notify_label) && exists("notify_telegram", mode = "function")) {
+      try(notify_telegram(msg), silent = TRUE)
+    }
+    invisible(NULL)
+  }
+
+  if (!force && exists(object_name, envir = envir, inherits = FALSE)) {
+    message("[cache] '", object_name, "' already in the R environment. Reusing it.")
+    return(get(object_name, envir = envir, inherits = FALSE))
+  }
+
+  if (!force && !is.null(path) && file.exists(path)) {
+    message("[cache] '", object_name, "' not in environment. Loading from disk: ", path)
+    result <- if (is_keras_path) keras3::load_model(path) else readRDS(path)
+    assign(object_name, result, envir = envir)
+    return(result)
+  }
+
+  message("[cache] '", object_name, "' not found in environment or on disk. Computing...")
+  notify(paste0("Started: ", notify_label))
+
+  t0 <- Sys.time()
+  result <- compute()
+  elapsed <- difftime(Sys.time(), t0, units = "secs")
+  attr(result, "elapsed") <- elapsed          # se añade ANTES de guardar
+  message("[cache] '", object_name, "' computed in ", format(round(elapsed, 1)), " s")
+
+  if (!is.null(path)) {
+    dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+    if (is_keras_path) keras3::save_model(result, path) else saveRDS(result, file = path)
+  }
+
+  assign(object_name, result, envir = envir)
+  notify(paste0("Completed: ", notify_label))
+
+  result
+}
+```
+
+
+```{r}
+outdir <- "results.objects"
+n.test.run <- length(covtype_subset) 
+cache_env <- new.env()
+use_parallel <- TRUE
+covtype_lasso_batch <- vector("list", n.test.run)
+
+{
+  if (use_parallel) {
+    cl <- parallel::makeCluster(max(1, parallel::detectCores() - 2))
+    doParallel::registerDoParallel(cl)
+  }
+  
+  for (i in seq_len(n.test.run)) {
+  
+    existed <- file.exists(file.path(outdir, sprintf("lasso_fit_%02d.rds", i)))
+  
+    covtype_lasso_batch[[i]] <- compute_or_load(
+      object_name  = paste0("lasso_fit_", i),
+      path         = file.path(outdir, sprintf("lasso_fit_%02d.rds", i)),
+      notify_label = paste("LASSO subset", i),
+      envir        = cache_env,
+      force        = TRUE,
+      compute      = function() fit_lasso(
+        train_data        = covtype_subset[[i]]$train,
+        test_data         = covtype_subset[[i]]$test,
+        chosen_predictors = predictors,
+        seed              = 9 + i,
+        parallel          = use_parallel
+      )
+    )
+  
+    message("Subset ", i, if (existed) ": skipped (loaded from disk)" else ": computed")
+  }
+  
+  if (use_parallel) {
+    parallel::stopCluster(cl)
+    foreach::registerDoSEQ()
+  }
+}
+
+
+```
+
+```{r}
+par(mfrow = c(2, 5), mar = c(4, 4, 3, 1))
+for (nm in names(covtype_lasso_batch)) {
+  plot(covtype_lasso_batch[[nm]]$model)
+  title(nm, line = 2.5)
+}
+par(mfrow = c(1, 1))   # restablece
+
+
+
+lasso_metrics <- purrr::imap_dfr(covtype_lasso_batch, function(fit, nm) {
+  dplyr::bind_rows(lapply(c("lambda.min", "lambda.1se"), function(l) {
+    evaluate_model(
+      model_name = l,
+      test_truth = fit$y_test,
+      pred_class = fit$predictions[[l]]$class,
+      pred_proba = fit$predictions[[l]]$proba
+    )
+  })) %>%
+    dplyr::mutate(subset = nm, .before = 1)
+})
+lasso_metrics
+
+lasso_metrics %>%
+  tidyr::pivot_longer(-c(subset, model), names_to = "metric", values_to = "value") %>%
+  ggplot(aes(x = model, y = value)) +
+  geom_boxplot(outlier.shape = NA, width = 0.5) +
+  geom_jitter(width = 0.1, alpha = 0.7) +
+  facet_wrap(~ metric, scales = "free_y") +
+  labs(x = NULL, y = NULL) +
+  theme_minimal()
+
+lasso_metrics %>%
+  tidyr::pivot_longer(-c(subset, model), names_to = "metric", values_to = "value") %>%
+  dplyr::group_by(model, metric) %>%
+  dplyr::summarise(mean = mean(value), sd = sd(value), .groups = "drop")
+
+lasso_summary <- data.frame(
+  subset     = seq_along(covtype_lasso_batch),
+  seconds    = sapply(covtype_lasso_batch, function(x) {
+    e <- attr(x, "elapsed")
+    if (is.null(e)) NA_real_ else as.numeric(e, units = "secs")
+  }),
+  n_vars_1se = sapply(covtype_lasso_batch, function(x)
+    length(x$predictions[["lambda.1se"]]$variables)),
+  n_vars_min = sapply(covtype_lasso_batch, function(x)
+    length(x$predictions[["lambda.min"]]$variables))
+)
+lasso_summary
+
+```
+
