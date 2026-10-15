@@ -3,8 +3,9 @@ title: "Analyse du jeu de données Covertype"
 author: "Paul Laporte, Anael Lenquette"
 format: html
 ---
-#0. Importation et préparation des données
-## Chargement des packages
+
+#0. Importation et préparation des données \## Chargement des packages
+
 ```{r}
 #| message: false
 #| warning: false
@@ -26,15 +27,21 @@ library(psych)
 library(FactoMineR)
 library(factoextra)
 library(vcd)
+library(R.utils)
+library(ggplot2)
+library(dplyr)
 
 ```
+
 ## Documentation du jeu de données
+
 ```{r}
 info_lines <- readLines("data/covtype.info")
 #head(info_lines, 30)
 ```
 
 ## Importation des données
+
 ```{r}
 covtype <- fread("data/covtype.data.gz", header = FALSE)
 
@@ -46,8 +53,9 @@ dim(covtype)
 Le jeu de données contient 581 012 observations et 55 variables.
 
 ### Nom des variables
-Le jeu de données contient `r format(nrow(covtype), big.mark = " ")` observations
-et `r ncol(covtype)` variables.
+
+Le jeu de données contient `r format(nrow(covtype), big.mark = " ")` observations et `r ncol(covtype)` variables.
+
 ```{r}
 topographic_vars <- c(
   "Elevation",
@@ -88,15 +96,44 @@ Les variables sont réparties en quatre groupes :
 - `Cover_Type`, la variable à expliquer.
 
 # 1. Poser le probeleme:
--> The question is then to propose machine learning algorithms to predict the cover type from cartographic variables only (no remotely sensed data).
--> Classification
-git
+
+-\> The question is then to propose machine learning algorithms to predict the cover type from cartographic variables only (no remotely sensed data). -\> Classification git
 
 # 2. Comprendre les données
+
 ## a. Analyse exploratoires
+
 ### Variable binaire: soil_vars
 
+```{r}
+covtype_simple <- copy(covtype)
+ncol(covtype)  
+ncol(covtype_simple)  
+
+soil_cols <- grep("^Soil_Type", names(covtype_simple), value = TRUE)
+length(soil_cols) 
+
+all(rowSums(covtype_simple[, ..soil_cols]) == 1)  # TRUE = one-hot perfecto
+
+covtype_simple[, Soil_Type := factor(max.col(.SD, ties.method = "first"),
+                              levels = seq_along(soil_cols),
+                              labels = soil_cols),
+        .SDcols = soil_cols]
+
+covtype_simple[, (soil_cols) := NULL]
+
+covtype_simple[, Cover_Type := as.factor(Cover_Type)]
+
+ggplot(covtype_simple, aes(x = Soil_Type, fill = Cover_Type)) +
+  geom_bar(position = "fill") +
+  coord_flip() +
+  scale_fill_brewer(palette = "Set2") +
+  labs(y = "Proportion", x = "Type de sol") +
+  theme_minimal()
+```
+
 ### Variable binaire : Wilderness_Area
+
 ```{r}
 # Mosaic plot pour chaque Area 
 mosaic(~ Cover_Type + Wilderness_Area_1, data = covtype)
@@ -106,6 +143,7 @@ mosaic(~ Wilderness_Area_4 + Cover_Type, data = covtype)
 ```
 
 ### Variable topographiques: topographic_vars
+
 ```{r}
 covtype %>%
   dplyr::select(all_of(topographic_vars)) %>%
@@ -131,42 +169,30 @@ topo_recap <- psych::describe(covtype[, topographic_vars, with = FALSE])
 topo.flt_recap <- topo_recap[, c("mean", "sd", "median", "min", "max", "se", "kurtosis")]
 print(topo.flt_recap)
 ```
+
 ```{r}
 topo_cor <- cor(covtype[,topographic_vars, with=FALSE], method = "spearman")
 #corrplot::corrplot(topo_cor)
 ```
 
 ```{R}
+#| label: fig-PCA-varplot
+#| echo: FALSE
 ### Analyses multivariées préalables : ACP sur les variables topographiques
 
 # Extraction variables topographiques 
-topographic_vars <- covtype[, 1:10]        
+topographic_vars_names <- names(covtype)[1:10]
 
-# Simplification noms colonnes
-colnames(topographic_vars) <- c(
-  "Elevation",
-  "Aspect",
-  "Slope",
-  "Horz_Dist_Hydro",
-  "Vert_Dist_Hydro",
-  "Horz_Dist_Road",
-  "Hillshade_9am",
-  "Hillshade_Noon",
-  "Hillshade_3pm",
-  "Horz_Dist_Fire"
-)
-
-# Échantillonnage 
-taille_voulue <- 100 # voir pour un plus grand échantillon (ex 5000)
-taille_reelle <- min(taille_voulue, nrow(topographic_vars))
-
-set.seed(9) 
-indices <- sample(1:nrow(topographic_vars), taille_reelle)
-
-topo_echantillon  <- topographic_vars[indices, ]
+set.seed(9)
+PCA_topo_vars <- covtype[, c(topographic_vars_names, "Cover_Type"), with = FALSE] %>%
+  as.data.frame() %>%
+  group_by(Cover_Type) %>%
+  slice_sample(n = 100) %>%
+  ungroup() %>%
+  select(-Cover_Type)
 
 # ACP
-resultat_acp <- PCA(topo_echantillon, scale.unit = TRUE, graph = FALSE)
+resultat_acp <- PCA(PCA_topo_vars, scale.unit = TRUE, graph = FALSE)
 
 # Graphique ACP
 p_var <- fviz_pca_var(resultat_acp,
@@ -175,9 +201,115 @@ p_var <- fviz_pca_var(resultat_acp,
                       repel = TRUE) +
   ggtitle("")
 p_var
+
+
+```
+
+```{R}
+#| label: fig-PCA-biplot
+#| echo: FALSE
+set.seed(9)
+PCA_topo_vars_sup <- covtype[, c(topographic_vars_names, "Cover_Type"), with = FALSE] %>%
+  as.data.frame() %>%
+  group_by(Cover_Type) %>%
+  slice_sample(n = 100) %>%
+  ungroup() %>%
+  select(Cover_Type)
+
+p_biplot <- fviz_pca_biplot(resultat_acp,
+                            habillage = PCA_topo_vars_sup$Cover_Type,
+                            geom.ind = "point", # Esto elimina las etiquetas de texto/números de los individuos
+                            repel = FALSE) +
+  ggtitle("")
+p_biplot
+```
+
+```{R}
+#| label: fig-FDA
+#| echo: FALSE
+set.seed(9)
+
+FDA_data <- covtype[, c(topographic_vars, "Cover_Type"),
+                       with = FALSE] %>%
+  as.data.frame() %>%
+  mutate(Cover_Type = factor(Cover_Type)) %>%
+  group_by(Cover_Type) %>%
+  slice_sample(n = 100) %>%
+  ungroup()
+
+# Réalisation de la FDA
+fda_modele <- MASS::lda(
+  Cover_Type ~ .,
+  data = FDA_data
+)
+
+# Projection des individus sur les axes discriminants
+projection_fda <- predict(fda_modele)$x
+
+resultats_fda <- data.frame(
+  LD1 = projection_fda[, 1],
+  LD2 = projection_fda[, 2],
+  Cover_Type = FDA_data$Cover_Type
+)
+
+# Pourcentage de discrimination par axe
+importance_axes <- fda_modele$svd^2
+importance_axes <- importance_axes / sum(importance_axes)
+
+# Coefficients discriminants des variables topographiques
+coeff <- as.data.frame(fda_modele$scaling[, 1:2])
+coeff$Variable <- rownames(coeff)
+colnames(coeff)[1:2] <- c("LD1", "LD2")
+
+# Mise à l'échelle des flèches
+facteur <- min(
+  diff(range(resultats_fda$LD1)) / diff(range(coeff$LD1)),
+  diff(range(resultats_fda$LD2)) / diff(range(coeff$LD2))
+) 
+
+# Graphique 
+p_fda <- ggplot() +
+  geom_point(
+    data = resultats_fda,
+    aes(x = LD1, y = LD2, color = Cover_Type),
+    alpha = 0.6,
+    size = 1.5
+  ) +
+  geom_segment(
+    data = coeff,
+    aes(
+      x = 0, y = 0,
+      xend = LD1 * facteur,
+      yend = LD2 * facteur
+    ),
+    arrow = arrow(length = grid::unit(0.2, "cm")),
+    color = "black"
+  ) +
+  geom_text(
+    data = coeff,
+    aes(
+      x = LD1 * facteur,
+      y = LD2 * facteur,
+      label = Variable
+    ),
+    color = "black",
+    size = 3,
+    check_overlap = TRUE
+  ) +
+  labs(
+    title = "",
+    x = paste0("LD1 (", round(importance_axes[1] * 100, 1), " %)"),
+    y = paste0("LD2 (", round(importance_axes[2] * 100, 1), " %)"),
+    color = "Cover Type"
+  ) +
+  theme_minimal()
+
+p_fda
+
 ```
 
 ### Variable a expliquer : Cover_type
+
 Il s'agit d'une variable qualitative à `r nlevels(covtype$Cover_Type)` classes fortement déséquilibrée. Les catégories 1 et 2 concentrent la grande majorité des effectifs (`r format(max(table(covtype$Cover_Type)), big.mark = " ")` et `r format(sort(table(covtype$Cover_Type), decreasing = TRUE)[2], big.mark = " ")` observations respectivement), à l'opposé de la classe `r names(which.min(table(covtype$Cover_Type)))` qui ne compte que `r format(min(table(covtype$Cover_Type)), big.mark = " ")` échantillons.
 
 ```{r}
@@ -203,59 +335,80 @@ covtype %>%
   )
 ```
 
-# 3. Diviser les données
+# 3. Diviser les données et standarisation
+
 ```{r}
-covtype_std <- covtype %>%
-  mutate(across(all_of(topographic_vars), scale)) %>%
-  mutate(
-    row_id = row_number(),
-    across(all_of(topographic_vars), scale))
+# FUNCTION POUR STANDARISER TEST PAR RAPPORT A TRAIN
+standardize_split <- function(train, test, vars) {
+  for (v in vars) {
+    m <- mean(train[[v]])
+    s <- sd(train[[v]])
+    train[[v]] <- (train[[v]] - m) / s
+    test[[v]]  <- (test[[v]]  - m) / s
+  }
+  list(train = train, test = test)
+}
+```
 
+```{r}
 n.samples <- 2000
-n.test <- 747
+prop.test <- 0.272
+n.subsets <- 10
 
-covtype_subset <- list()
+covtype_spl <- covtype %>%
+  mutate(row_id = row_number()) %>%
+  group_by(Cover_Type) %>%
+  mutate(n_test = floor(prop.test * n())) %>%
+  ungroup()
 
-for (i in 1:10) {
+covtype_subset <- vector("list", n.subsets)
+
+for (i in 1:n.subsets) {
 
   set.seed(9 + i)
 
-  tmp <- covtype_std %>%
+  # 1) TRAIN: 2000 lignes au hasard par classe
+  train <- covtype_spl %>%
     group_by(Cover_Type) %>%
-    slice_sample(prop = 1) %>%
-    mutate(sample_id = row_number()) %>%
+    slice_sample(n = n.samples) %>%
     ungroup()
 
-  covtype_subset[[i]] <- list(
+  # 2) TEST: enlever train et prendre aléatoirement n_test rows par classe 
+  test <- covtype_spl %>%
+    anti_join(train, by = "row_id") %>%
+    group_by(Cover_Type) %>%
+    slice(sample.int(n(), min(first(n_test), n()))) %>%
+    ungroup()
 
-    train = tmp %>%
-      filter(sample_id <= n.samples) %>%
-      dplyr::select(-sample_id),
+  # Enlever colonnes de construction
+  train <- dplyr::select(train, -n_test)
+  test  <- dplyr::select(test, -n_test)
 
-    test = tmp %>%
-      filter(
-        sample_id > n.samples,
-        sample_id <= n.samples + n.test
-      ) %>%
-      dplyr::select(-sample_id)
-  )
+  # 3) Standarisé avec la moyenne et sd de train et appliquer sur test 
+  # 4) Save boucle 
+  covtype_subset[[i]] <- standardize_split(train, test, topographic_vars)
 }
-
-# covtype_subset[[1]]$train %>%
-#   count(Cover_Type)
-# covtype_subset[[1]]$test %>%
-#   count(Cover_Type)
 ```
-Afin d'homogénéiser les effectifs entre classes, un sous-échantillonnage stratifié a été réalisé : `r n.samples` observations par classe ont été retenues pour l'entraînement, ce qui correspond à `r round(100 * n.samples / min(table(covtype$Cover_Type)), 1)`% de l'effectif de la classe la moins représentée (`Cover_Type = r names(which.min(table(covtype$Cover_Type)))`, `r format(min(table(covtype$Cover_Type)), big.mark = " ")`observations).
 
+Afin d'homogénéiser les effectifs entre classes, un sous-échantillonnage stratifié a été réalisé : `r n.samples` observations par classe ont été retenues pour l'entraînement, ce qui correspond à `r round(100 * n.samples / min(table(covtype$Cover_Type)), 1)` % de l'effectif de la classe la moins représentée (`Cover_Type` = `r names(which.min(table(covtype$Cover_Type)))`, `r format(min(table(covtype$Cover_Type)), big.mark = " ")` `observations`). Le jeu de test a été constitué, pour chaque classe, à partir des observations restantes (celles non retenues pour l'entraînement), en prélevant `r 100 * prop.test` % de l'effectif total de la classe, de sorte que les jeux d'entraînement et de test soient disjoints et que le test conserve la distribution naturelle des classes. Ce tirage a été répété `r length(covtype_subset)` fois avec des graines aléatoires différentes. Après chaque découpage, les variables topographiques ont été standardisées (centrées et réduites) : la moyenne et l'écart-type ont été estimés uniquement sur le jeu d'entraînement, puis appliqués à l'identique au jeu de test, afin d'éviter toute fuite d'information du test vers l'entraînement.
+
+```{r}
+# Check
+covtype_subset[[1]]$train %>% count(Cover_Type)
+covtype_subset[[1]]$test  %>% count(Cover_Type)
+
+# La moyenne dans tain doit etre ~0 et la sd ~1
+covtype_subset[[1]]$train %>%
+  summarise(across(all_of(topographic_vars),
+                   list(m = mean, sd = sd)))
+```
 
 ## Vérification du chevauchement entre sous-échantillons
-suffisamment indépendants les uns des autres pour garantir une évaluation
-robuste des modèles. Afin de le vérifier, le nombre d'observations communes
-(même `row_id`) entre chaque paire de sous-échantillons d'entraînement a été
-calculé, pour chaque classe de `Cover_Type` (@fig-overlap-subsets).
+
+suffisamment indépendants les uns des autres pour garantir une évaluation robuste des modèles. Afin de le vérifier, le nombre d'observations communes (même `row_id`) entre chaque paire de sous-échantillons d'entraînement a été calculé, pour chaque classe de `Cover_Type` (@fig-overlap-subsets).
+
 ```{r}
-#| label: fig-overlap-subsets
+#| echo: FALSE
 train_list <- lapply(
   covtype_subset,
   function(x) x$train
@@ -291,6 +444,20 @@ overlap_by_class <- expand.grid(
   }) %>%
   ungroup()
 
+overlap_resume <- overlap_by_class %>%
+  filter(dataset1 != dataset2) %>%
+  group_by(Cover_Type) %>%
+  summarise(
+    moyenne = round(mean(shared_ids), 1),
+    max = max(shared_ids),
+    pct_moyenne = round(100 * mean(shared_ids) / n.samples, 1)
+  )
+```
+
+```{r}
+#| label: fig-overlap-subsets
+#| echo: FALSE
+#| outpit: TRUE
 ggplot(
   overlap_by_class,
   aes(dataset1, dataset2, fill = shared_ids)
@@ -310,27 +477,33 @@ ggplot(
       hjust = 1
     )
   )
-
-overlap_resume <- overlap_by_class %>%
-  filter(dataset1 != dataset2) %>%
-  group_by(Cover_Type) %>%
-  summarise(
-    moyenne = round(mean(shared_ids), 1),
-    max = max(shared_ids),
-    pct_moyenne = round(100 * mean(shared_ids) / n.samples, 1)
-  )
 ```
 
 Le chevauchement entre sous-échantillons varie selon la classe de `Cover_Type` (@tbl-overlap-resume). Les classes 4 et 5 présentent un recouvrement nettement plus élevé que les autres, avec en moyenne `r overlap_resume$moyenne[overlap_resume$Cover_Type == 4]` et `r overlap_resume$moyenne[overlap_resume$Cover_Type == 5]` observations partagées entre deux tirages respectivement (soit `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 4]` % et `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 5]` % des `r n.samples` observations retenues). Cela s'explique par le faible effectif total de ces classes dans le jeu de données, qui limite le nombre de combinaisons possibles lors du sous-échantillonnage aléatoire et augmente la probabilité de ré-échantillonner les mêmes observations d'un tirage à l'autre. Les autres classes, bien plus représentées dans le jeu de données complet, affichent un recouvrement nettement plus faible, confirmant que les dix tirages y explorent des portions largement différentes des données disponibles.
+
 ```{r}
 #| label: tbl-overlap-resume
-#| message: false
-#| warning: false
+#| message: FALSE
+#| warning: FALSE
+#| echo: FALSE
 knitr::kable(overlap_resume, col.names = c("Cover_Type", "Chevauchement moyen", "Max", "% moyen"))
 ```
 
-# 4. Modélisation : 
+```{r}
+#| echo: FALSE
+# Supress -row_id in subsets
+covtype_subset <- lapply(covtype_subset, function(s) {
+  list(
+    train = dplyr::select(s$train, -row_id),
+    test  = dplyr::select(s$test,  -row_id)
+  )
+})
+```
+
+# 4. Modélisation :
+
 ## a. Choix des variables pour 'evaluer modeles
+
 ```{r}
 class_metrics <- c(
   "accuracy",
@@ -347,20 +520,21 @@ probability_metrics <- c(
 
 predictors <- c(topographic_vars, wilderness_vars, soil_vars)
 ```
-Ayant des classes équilibrées, nous avons retenu alors:
-- Pour les classes prédites, les métriques suivantes : `r paste(class_metrics, collapse = ", ")`, moyennées en *macro*^[Les métriques sont moyennées en macro : elles sont d'abord calculées pour chaque classe prise séparément (la classe contre toutes les autres), puis on en fait la moyenne simple, de sorte que chaque classe pèse autant dans le résultat.]. 
-- Pour les probabilités prédites, nous utilisons `r paste(probability_metrics, collapse = ", ")`.
+
+Ayant des classes équilibrées, nous avons retenu alors: - Pour les classes prédites, les métriques suivantes : `r paste(class_metrics, collapse = ", ")`, moyennées en *macro*[^1]. - Pour les probabilités prédites, nous utilisons `r paste(probability_metrics, collapse = ", ")`.
+
+[^1]: Les métriques sont moyennées en macro : elles sont d'abord calculées pour chaque classe prise séparément (la classe contre toutes les autres), puis on en fait la moyenne simple, de sorte que chaque classe pèse autant dans le résultat.
 
 ## Creation de fontions pour modeles
+
 ```{r}
-# FONCTION POUR CALCULER LES MÉTRIQUES
 # FUNCTION TO COMPUTE MODEL METRICS
 evaluate_model <- function(model_name,
                            test_truth,
                            pred_class,
                            pred_proba,
-                           class_metrics = class_metrics,
-                           probability_metrics = probability_metrics,
+                           selected_class_metrics = class_metrics,
+                           selected_probability_metrics = probability_metrics,
                            estimator = "macro") {
 
   class_levels <- levels(test_truth)
@@ -375,8 +549,8 @@ evaluate_model <- function(model_name,
 
   # Metrics based on predicted classes
   class_metric_functions <- mget(
-    class_metrics,
-    envir = asNamespace("yardstick")
+  selected_class_metrics,
+  envir = asNamespace("yardstick")
   )
 
   class_results <- do.call(
@@ -391,7 +565,7 @@ evaluate_model <- function(model_name,
 
   # Metrics based on predicted probabilities
   probability_metric_functions <- mget(
-    probability_metrics,
+    selected_probability_metrics,
     envir = asNamespace("yardstick")
   )
 
@@ -470,14 +644,17 @@ fit_lasso <- function(train_data,
     train_data  = train_data,
     test_data   = test_data,
     y_test      = y_test,
-    predictions = predictions,
+    predictions = predictions
   )
 }
 ```
 
-## b. Baseline models test 
-### Subset de 100 
+## b. Baseline models test
+
+### Subset de 100
+
 On va prendre du premier `covtype_subset` les 100 premieres lignes de chacune pour faire des tests
+
 ```{r}
 set.seed(9)
 covtype_subset_100_train <- covtype_subset[[1]]$train %>%
@@ -490,6 +667,7 @@ covtype_subset_100_test <- covtype_subset[[1]]$test %>%
 ```
 
 #### Regresion logistique multinomial de lasso
+
 ```{r}
 baseline_lasso <- fit_lasso(
   train_data = covtype_subset_100_train,
@@ -497,8 +675,8 @@ baseline_lasso <- fit_lasso(
   chosen_predictors = predictors)
 
 plot(baseline_lasso$model)
-baseline_lasso$model$lambda.min
-baseline_lasso$model$lambda.1se
+baseline_lasso$model$lambda.min #gauche
+baseline_lasso$model$lambda.1se #droite
 
 baseline_lambda_min_metrics <- evaluate_model(
   model_name = "Baseline LASSO (lambda.min)",
@@ -519,3 +697,276 @@ baseline_metrics <- dplyr::bind_rows(
 baseline_metrics
 
 ```
+
+##### Modèle lambda.min
+
+Le modèle LASSO avec **lambda.min** obtient une accuracy de **`r round(100 * baseline_lambda_min_metrics$accuracy, 2)` %**, ce qui signifie que cette proportion des observations du jeu de test a été correctement classée selon le type de couverture forestière.
+
+La **précision macro-moyennée** est de **`r round(100 * baseline_lambda_min_metrics$precision, 2)` %** : parmi les observations prédites comme appartenant à une classe, cette proportion est en moyenne correctement classée. Le **rappel macro-moyenné** atteint **`r round(100 * baseline_lambda_min_metrics$recall, 2)` %**, ce qui correspond à la proportion moyenne des observations de chaque classe réelle correctement identifiées. Le **F1-score macro-moyenné** de **`r round(100 * baseline_lambda_min_metrics$f_meas, 2)` %** synthétise ces deux mesures.
+
+La **log-loss** multinomiale **`(r round(baseline_lambda_min_metrics$mn_log_loss, 3))`** est inférieure à celle d'un modèle attribuant une probabilité uniforme aux sept classes `r round(log(7), 3)`. Donc information prédictive attribué.
+
+L'**AUC-ROC multiclasses** de **`r round(baseline_lambda_min_metrics$roc_auc, 3)`** indique une bonne capacité de discrimination entre les différents types de couverture forestière.
+
+Le coefficient **Kappa de Cohen (`r round(baseline_lambda_min_metrics$kap, 3)`)** indique selon la classification de Landis et Koch (1977), cette valeur correspond à un accord substantiel (0,61 \< κ ≤ 0,80). \[PAS TRES BIEN COMRPIS A VOIR SI ONCSERVE\]
+
+#### RandomForest
+
+```{r}
+# ============================================================
+# RANDOM FOREST - COVERTYPE
+# 1. PREPARATION DES DONNEES
+# ============================================================
+# POURQUOI ?
+# On commence par le baseline : 100 observations par classe.
+# Cela permet de tester le fonctionnement du modèle rapidement.
+#
+# ALTERNATIVE :
+# covtype_subset[[1]]$train et covtype_subset[[1]]$test
+# pour utiliser 2000 observations TRAIN et 747 TEST par classe.
+
+rf_train <- as.data.frame(covtype_subset_100_train)
+rf_test  <- as.data.frame(covtype_subset_100_test)
+
+# Les 54 variables explicatives déjà définies dans ton projet.
+rf_predictors <- predictors
+
+# Assurer les mêmes niveaux de classes dans TRAIN et TEST.
+rf_classes <- levels(factor(rf_train$Cover_Type))
+
+rf_train$Cover_Type <- factor(
+  rf_train$Cover_Type,
+  levels = rf_classes
+)
+
+rf_test$Cover_Type <- factor(
+  rf_test$Cover_Type,
+  levels = rf_classes
+)
+
+# Formule contenant uniquement les variables explicatives.
+# row_id est exclu : c'est un identifiant, pas un prédicteur.
+rf_formula <- reformulate(
+  rf_predictors,
+  response = "Cover_Type"
+)
+
+# Vérifications
+table(rf_train$Cover_Type)
+table(rf_test$Cover_Type)
+length(rf_predictors)
+```
+
+```{r}
+# ============================================================
+# 2. CROSS-VALIDATION
+# ============================================================
+set.seed(9)
+# CHOIX : 10 folds.
+# POURQUOI ?
+# On entraîne sur 9 folds et on valide sur le dernier,
+# puis on répète jusqu'à avoir utilisé les 10 folds.
+#
+# AUTRES OPTIONS :
+# v = 5  : plus rapide
+# v = 10 : meilleure utilisation des données par ajustement
+#
+# La stratification maintient approximativement les proportions
+# des 7 classes dans chaque fold.
+
+rf_folds <- rsample::vfold_cv(
+  rf_train,
+  v = 10,
+  strata = Cover_Type
+)
+
+head(rf_folds)
+```
+
+```{r}
+# ============================================================
+# 3. DEFINITION DU MODELE
+# ============================================================
+rf_spec <- parsnip::rand_forest(
+  # CHOIX : 500 arbres.
+  # POURQUOI ?
+  # Valeur initiale classique pour stabiliser les prédictions.
+  # AUTRES OPTIONS : 100, 200, 750, 1000...
+  # Nous étudierons son effet avec le graphique OOB.
+  trees = 500,
+
+  # CHOIX : mtry à optimiser.
+  # Nombre de variables candidates à chaque division.
+  # Avec 54 prédicteurs, sqrt(54) donne environ 7.
+  # Nous testerons plusieurs valeurs.
+  mtry = tune::tune(),
+
+  # CHOIX : min_n à optimiser.
+  # Contrôle la taille minimale des noeuds pour autoriser
+  # leur division, donc la complexité des arbres.
+  # Valeurs petites : arbres potentiellement plus profonds.
+  # Valeurs grandes : arbres généralement plus simples.
+  min_n = tune::tune()
+) %>%
+
+  parsnip::set_engine(
+    # CHOIX : ranger.
+    # POURQUOI ? Implémentation rapide du Random Forest en R.
+    "ranger",
+
+    # CHOIX : Gini.
+    # POURQUOI ?
+    # Critère classique pour la classification multiclasse.
+    #
+    # AUTRES OPTIONS :
+    # "extratrees" : seuils de division plus aléatoires.
+    # "hellinger"  : adapté à la classification binaire.
+    splitrule = "gini",
+
+    # Reproductibilité
+    seed = 9,
+
+    # Un seul thread pour éviter les parallélisations imbriquées.
+    num.threads = 1
+
+  ) %>%
+
+  parsnip::set_mode("classification")
+
+rf_spec
+```
+
+```{r}
+# ============================================================
+# 4. WORKFLOW
+# ============================================================
+
+# POURQUOI ?
+# Un workflow regroupe la formule et le modèle.
+# Cela garantit que le même modèle est appliqué
+# dans tous les folds de validation croisée.
+
+rf_workflow <- workflows::workflow() %>%
+  workflows::add_formula(rf_formula) %>%
+  workflows::add_model(rf_spec)
+
+rf_workflow
+```
+
+```{r}
+# ============================================================
+# 5. HYPERPARAMETER GRID
+# ============================================================
+rf_grid <- tidyr::crossing(
+
+  # mtry : nombre de variables candidates.
+  # 3  = forte randomisation
+  # 7  = proche du défaut sqrt(54)
+  # 12 = davantage de variables candidates
+  #
+  # AUTRES OPTIONS : 1 à 54.
+  mtry = c(3L, 7L, 12L),
+
+  # min_n : contrôle la complexité des arbres.
+  # 1  = arbres plus détaillés
+  # 5  = complexité intermédiaire
+  # 10 = arbres généralement plus simples
+  #
+  # AUTRES OPTIONS : 2, 3, 15, 20...
+  min_n = c(1L, 5L, 10L)
+)
+
+rf_grid
+
+# Nombre de combinaisons testées
+nrow(rf_grid)
+```
+
+```{r}
+
+
+# ============================================================
+# 6. METRIQUES DE VALIDATION CROISEE - CORRECTION
+# ============================================================
+
+# On conserve les 7 métriques déjà choisies pour le LASSO :
+# accuracy, kap, precision, recall, f_meas,
+# mn_log_loss et roc_auc.
+
+# Les trois métriques macro doivent avoir un nom explicite.
+
+precision_macro <- yardstick::metric_tweak(
+  "precision_macro",
+  yardstick::precision,
+  estimator = "macro"
+)
+
+recall_macro <- yardstick::metric_tweak(
+  "recall_macro",
+  yardstick::recall,
+  estimator = "macro"
+)
+
+f_meas_macro <- yardstick::metric_tweak(
+  "f_meas_macro",
+  yardstick::f_meas,
+  estimator = "macro"
+)
+
+# Toutes les métriques utilisées pour le tuning
+rf_metrics <- yardstick::metric_set(
+  yardstick::accuracy,
+  yardstick::kap,
+  precision_macro,
+  recall_macro,
+  f_meas_macro,
+  yardstick::mn_log_loss,
+  yardstick::roc_auc
+)
+
+# Métrique principale pour sélectionner les hyperparamètres
+rf_selection_metric <- "f_meas_macro"
+
+# Vérification
+rf_metrics
+```
+
+```{r}
+set.seed(9)
+
+rf_tuning <- tune::tune_grid(
+  rf_workflow,
+  resamples = rf_folds,
+  grid = rf_grid,
+  metrics = rf_metrics,
+  control = tune::control_grid(
+    save_pred = TRUE,
+    verbose = FALSE
+  )
+)
+
+rf_cv_metrics <- tune::collect_metrics(rf_tuning)
+rf_cv_metrics
+
+rf_best_params <- tune::select_best(rf_tuning,metric = rf_selection_metric)
+rf_best_params <- tune::select_best(rf_tuning,metric = "f_meas_macro")
+rf_best_params
+rf_best_params <- tune::select_by_one_std_err(rf_tuning)
+
+```
+
+```{r}
+rf_tuning_plot_data <- rf_cv_metrics %>%
+  filter(.metric == rf_selection_metric)
+
+rf_test_metrics <- evaluate_model(
+  model_name = "Baseline Random Forest",
+  test_truth = rf_test$Cover_Type,
+  pred_class = rf_pred_class,
+  pred_proba = rf_proba_array
+)
+rf_test_metrics
+
+```
+
+## c. Batch test
