@@ -31,7 +31,56 @@ library(R.utils)
 library(ggplot2)
 library(dplyr)
 
+# Fonction necessaires
+compute_or_load <- function(object_name,
+                            path = NULL,
+                            compute,
+                            envir = .GlobalEnv,
+                            notify_label = NULL,
+                            force = FALSE) {
+  is_keras_path <- !is.null(path) && grepl("\\.keras$", path, ignore.case = TRUE)
+
+  notify <- function(msg) {
+    if (!is.null(notify_label) && exists("notify_telegram", mode = "function")) {
+      try(notify_telegram(msg), silent = TRUE)
+    }
+    invisible(NULL)
+  }
+
+  if (!force && exists(object_name, envir = envir, inherits = FALSE)) {
+    message("[cache] '", object_name, "' already in the R environment. Reusing it.")
+    return(get(object_name, envir = envir, inherits = FALSE))
+  }
+
+  if (!force && !is.null(path) && file.exists(path)) {
+    message("[cache] '", object_name, "' not in environment. Loading from disk: ", path)
+    result <- if (is_keras_path) keras3::load_model(path) else readRDS(path)
+    assign(object_name, result, envir = envir)
+    return(result)
+  }
+
+  message("[cache] '", object_name, "' not found in environment or on disk. Computing...")
+  notify(paste0("Started: ", notify_label))
+
+  t0 <- Sys.time()
+  result <- compute()
+  elapsed <- difftime(Sys.time(), t0, units = "secs")
+  attr(result, "elapsed") <- elapsed          # se añade ANTES de guardar
+  message("[cache] '", object_name, "' computed in ", format(round(elapsed, 1)), " s")
+
+  if (!is.null(path)) {
+    dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+    if (is_keras_path) keras3::save_model(result, path) else saveRDS(result, file = path)
+  }
+
+  assign(object_name, result, envir = envir)
+  notify(paste0("Completed: ", notify_label))
+
+  result
+}
+
 ```
+
 
 ## Documentation du jeu de données
 
@@ -529,13 +578,15 @@ Ayant des classes équilibrées, nous avons retenu alors: - Pour les classes pr�
 
 ```{r}
 # FUNCTION TO COMPUTE MODEL METRICS
-evaluate_model <- function(model_name,
-                           test_truth,
-                           pred_class,
-                           pred_proba,
-                           selected_class_metrics = class_metrics,
-                           selected_probability_metrics = probability_metrics,
-                           estimator = "macro") {
+evaluate_model <- function(
+    model_name, # nom qu'on veux mettre dans une colonne identifiable
+    test_truth, # dataset avec vrai classes
+    pred_class, # la classe prédite par le modele : fit$predictions[[lambda_type]]$class
+    pred_proba, # la proba de la classe prédite : fit$predictions[[lambda_type]]$proba
+    selected_class_metrics = class_metrics, # les métriques  qu'on souhaite évaluer
+    selected_probability_metrics = probability_metrics, # les métriques  qu'on souhaite évaluer
+    estimator = "macro") #calcul de facon separer each metrique et puis calcule la medianne
+  {
 
   class_levels <- levels(test_truth)
 
@@ -603,49 +654,82 @@ fit_lasso <- function(train_data,
                       seed = 9,
                       parallel = FALSE) {    
 
+  # 1. Cross-validation
+  # We fit the multinomial LASSO model only on the training data.
+  # cv.glmnet performs the internal cross-validation used to select lambda.min
+  # and lambda.1se.
   set.seed(seed)
-  cv_model <- cv.glmnet(
-    as.matrix(train_data[, chosen_predictors]),
-    droplevels(train_data$Cover_Type),
-    family = "multinomial",
-    alpha = 1,
-    type.multinomial = "grouped",
-    parallel = parallel   
-  )
 
-  # 2. Test data
-  newx   <- as.matrix(test_data[, chosen_predictors])
-  y_test <- factor(test_data$Cover_Type, levels = cv_model$glmnet.fit$classnames)
+  training_time <- system.time({
 
-  # 3. For each lambda: coefficients, predictions and metrics
-  predictions <- list()
-  metrics     <- list()
-
-  for (i in lambdas) {
-    pred_proba <- predict(cv_model, newx = newx, s = i, type = "response")
-    pred_class <- factor(as.vector(predict(cv_model, newx = newx, s = i, type = "class")),
-                         levels = levels(y_test))
-
-    # Indices of non-zero coefficients (same for all classes with "grouped")
-    nonzero_idx   <- predict(cv_model, s = i, type = "nonzero")[[1]]
-    selected_vars <- chosen_predictors[nonzero_idx]
-
-    predictions[[i]] <- list(
-      coefs     = coef(cv_model, s = i),
-      proba     = pred_proba,
-      class     = pred_class,
-      variables = selected_vars
+    cv_model <- cv.glmnet(
+      as.matrix(train_data[, chosen_predictors]),
+      droplevels(train_data$Cover_Type),
+      family = "multinomial",
+      alpha = 1,
+      type.multinomial = "grouped",
+      parallel = parallel,
+      maxit = 1000000
     )
 
-  }
+  })
 
-  # 4. Save results
+  # 2. Extract true classes from the external test dataset
+  test_data_true_classes <- factor(
+    test_data$Cover_Type,
+    levels = cv_model$glmnet.fit$classnames
+  )
+
+  # 3. Predictions
+  # Measure the total time required to generate predictions
+  # for all selected lambda values.
+  prediction_time <- system.time({
+
+    predictions <- lapply(lambdas, function(lambda) {
+
+      predicted_classes <- predict(
+        cv_model,
+        newx = as.matrix(test_data[, chosen_predictors]),
+        s = lambda,
+        type = "class"
+      )
+
+      predicted_probabilities <- predict(
+        cv_model,
+        newx = as.matrix(test_data[, chosen_predictors]),
+        s = lambda,
+        type = "response"
+      )
+
+      list(
+        class = factor(
+          as.vector(predicted_classes),
+          levels = levels(test_data_true_classes)
+        ),
+
+        proba = predicted_probabilities
+      )
+    })
+
+  })
+
+  names(predictions) <- lambdas
+
+  # 4. Coefficients and selected variables
+  # These do not need to be stored since they can be extracted
+  # directly from cv_model whenever needed:
+  #
+  # coef(cv_model, s = "lambda.min")
+  #
+  # predict(cv_model, s = "lambda.min", type = "nonzero")
+
+  # 5. Save results
   list(
-    model       = cv_model,
-    train_data  = train_data,
-    test_data   = test_data,
-    y_test      = y_test,
-    predictions = predictions
+    model = cv_model,
+    true_classes = test_data_true_classes,
+    predictions = predictions,
+    training_time = training_time["elapsed"],
+    prediction_time = prediction_time["elapsed"]
   )
 }
 ```
@@ -670,12 +754,7 @@ covtype_subset_100_test <- covtype_subset[[1]]$test %>%
 #### Regresion logistique multinomial de lasso
 
 ```{r}
-baseline_lasso <- fit_lasso(
-  train_data = covtype_subset_100_train,
-  test_data = covtype_subset_100_test,
-  chosen_predictors = predictors,
-  seed = 9+1)
-
+# Model turn
 outdir <- "results.objects"
 n.test.run <- 1   #  length(covtype_subset) 
 cache_env <- new.env()
@@ -685,6 +764,7 @@ lasso_100_fit <- lapply(seq_len(n.test.run), function(i) {
     path         = file.path(outdir, sprintf("lasso_100_fit_%02d.rds", i)),
     notify_label = paste("LASSO 100 subset", i),
     envir        = cache_env,
+    force = TRUE,
     compute      = function() fit_lasso(
       train_data        = covtype_subset_100_train, 
       test_data         = covtype_subset_100_test, 
@@ -694,29 +774,23 @@ lasso_100_fit <- lapply(seq_len(n.test.run), function(i) {
   )
 })
 
-plot(baseline_lasso$model)
-plot(lasso_100_fit[[1]]$model)
-
-lasso_100_fit[[1]]$model$lambda.1se #droite
-baseline_lasso$model$lambda.1se #droite
-
 baseline_lambda_min_metrics <- evaluate_model(
   model_name = "Baseline LASSO (lambda.min)",
-  test_truth = baseline_lasso$y_test,
-  pred_class = baseline_lasso$predictions[["lambda.min"]]$class,
-  pred_proba = baseline_lasso$predictions[["lambda.min"]]$proba)
+  test_truth = lasso_100_fit[[1]]$true_classes,
+  pred_class = lasso_100_fit[[1]]$predictions[["lambda.min"]]$class,
+  pred_proba = lasso_100_fit[[1]]$predictions[["lambda.min"]]$proba)
 
 baseline_lambda_1se_metrics <- evaluate_model(
   model_name = "Baseline LASSO (lambda.1se)",
-  test_truth = baseline_lasso$y_test,
-  pred_class = baseline_lasso$predictions[["lambda.1se"]]$class,
-  pred_proba = baseline_lasso$predictions[["lambda.1se"]]$proba)
+  test_truth = lasso_100_fit[[1]]$true_classes,
+  pred_class = lasso_100_fit[[1]]$predictions[["lambda.1se"]]$class,
+  pred_proba = lasso_100_fit[[1]]$predictions[["lambda.1se"]]$proba)
 
 baseline_metrics <- dplyr::bind_rows(
   baseline_lambda_min_metrics,
   baseline_lambda_1se_metrics)
 
-baseline_metrics
+
 
 ```
 
@@ -991,57 +1065,9 @@ rf_test_metrics
 
 ```
 
+
 ## c. Batch test 
-```{r}
-compute_or_load <- function(object_name,
-                            path = NULL,
-                            compute,
-                            envir = .GlobalEnv,
-                            notify_label = NULL,
-                            force = FALSE) {
-  is_keras_path <- !is.null(path) && grepl("\\.keras$", path, ignore.case = TRUE)
-
-  notify <- function(msg) {
-    if (!is.null(notify_label) && exists("notify_telegram", mode = "function")) {
-      try(notify_telegram(msg), silent = TRUE)
-    }
-    invisible(NULL)
-  }
-
-  if (!force && exists(object_name, envir = envir, inherits = FALSE)) {
-    message("[cache] '", object_name, "' already in the R environment. Reusing it.")
-    return(get(object_name, envir = envir, inherits = FALSE))
-  }
-
-  if (!force && !is.null(path) && file.exists(path)) {
-    message("[cache] '", object_name, "' not in environment. Loading from disk: ", path)
-    result <- if (is_keras_path) keras3::load_model(path) else readRDS(path)
-    assign(object_name, result, envir = envir)
-    return(result)
-  }
-
-  message("[cache] '", object_name, "' not found in environment or on disk. Computing...")
-  notify(paste0("Started: ", notify_label))
-
-  t0 <- Sys.time()
-  result <- compute()
-  elapsed <- difftime(Sys.time(), t0, units = "secs")
-  attr(result, "elapsed") <- elapsed          # se añade ANTES de guardar
-  message("[cache] '", object_name, "' computed in ", format(round(elapsed, 1)), " s")
-
-  if (!is.null(path)) {
-    dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-    if (is_keras_path) keras3::save_model(result, path) else saveRDS(result, file = path)
-  }
-
-  assign(object_name, result, envir = envir)
-  notify(paste0("Completed: ", notify_label))
-
-  result
-}
-```
-
-
+### LASSO
 ```{r}
 outdir <- "results.objects"
 n.test.run <- length(covtype_subset) 
@@ -1064,8 +1090,9 @@ covtype_lasso_batch <- vector("list", n.test.run)
       path         = file.path(outdir, sprintf("lasso_fit_%02d.rds", i)),
       notify_label = paste("LASSO subset", i),
       envir        = cache_env,
-      force        = TRUE,
-      compute      = function() fit_lasso(
+      force        = TRUE, # NE VA PAS RE-EXECUTER SI FILES EXISTATN
+      
+      compute      = function() fit_lasso( # MODEL 
         train_data        = covtype_subset[[i]]$train,
         test_data         = covtype_subset[[i]]$test,
         chosen_predictors = predictors,
@@ -1082,32 +1109,27 @@ covtype_lasso_batch <- vector("list", n.test.run)
     foreach::registerDoSEQ()
   }
 }
-
-
 ```
 
 ```{r}
-par(mfrow = c(2, 5), mar = c(4, 4, 3, 1))
-for (nm in names(covtype_lasso_batch)) {
-  plot(covtype_lasso_batch[[nm]]$model)
-  title(nm, line = 2.5)
-}
-par(mfrow = c(1, 1))   # restablece
 
+lasso_metrics <- 
+  purrr::imap_dfr(covtype_lasso_batch, function(fit_batch, nm) {
+    dplyr::bind_rows(lapply(c("lambda.min", "lambda.1se"),
+      function(lambda_type) {
+        evaluate_model(
+          model_name = paste0("subset_", nm, "_", lambda_type),
+          test_truth = fit_batch$y_test,
+          pred_class = fit_batch$predictions[[lambda_type]]$class, #covtype_lasso_batch[[1]]$predictions[["lambda.min"]]$class
+          pred_proba = fit_batch$predictions[[lambda_type]]$proba
+        )
+      }))
+  })
 
+names(covtype_lasso_batch[[1]])
 
-lasso_metrics <- purrr::imap_dfr(covtype_lasso_batch, function(fit, nm) {
-  dplyr::bind_rows(lapply(c("lambda.min", "lambda.1se"), function(l) {
-    evaluate_model(
-      model_name = l,
-      test_truth = fit$y_test,
-      pred_class = fit$predictions[[l]]$class,
-      pred_proba = fit$predictions[[l]]$proba
-    )
-  })) %>%
-    dplyr::mutate(subset = nm, .before = 1)
-})
-lasso_metrics
+###############
+covtype_lasso_batch
 
 lasso_metrics %>%
   tidyr::pivot_longer(-c(subset, model), names_to = "metric", values_to = "value") %>%
