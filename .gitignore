@@ -1,3 +1,6 @@
 .Rproj.user/
 .Rdata
 .Rhistory
+*.html
+*_files/
+old.results.objects.ignore
