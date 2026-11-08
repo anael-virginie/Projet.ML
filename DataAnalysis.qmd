@@ -1284,7 +1284,11 @@ $$
 
 **Traitement des données.** Pour chaque test, les prédictions de `lambda.min` sont croisées avec les vraies classes. Chaque ligne de la matrice est divisée par le nombre d'observations de la **classe réelle** correspondante, puis les proportions sont moyennées sur les 20 tests. Cette normalisation donne le même poids visuel à chaque classe, malgré leur déséquilibre ; les cellules montrent la moyenne, suivie de l'écart-type entre tirages. Les observations répétées entre tests ne sont pas considérées comme des observations indépendantes.
 
-**Résultats.** La matrice de confussion mets en évidence des performances de classification hétérogènes selon les types decouverture forestière. Les classes 7 et 4 présentent les meilleurs prédictions, étant identifier plus  de 85% des fois. Puis la classe 5 le suit ayant égaleemnt une prédiction élevé (78%). Cependant, les classes 2 et 3 sont els moins bien reconnus ayant une prédiction autour de 52%.
+**Résultats.** La matrice de confussion mets en évidence des performances de classification hétérogènes selon les types decouverture forestière. 
+
+* Les classes 7 et 4 présentent les meilleurs prédictions, étant identifier plus  de 85% des fois.
+* Puis la classe 5 le suit ayant égaleemnt une prédiction élevé (78%). 
+* Cependant, les classes 2 et 3 sont els moins bien reconnus ayant une prédiction autour de 52%.
 
 Les erreurs de classification montrent une structure:
 
@@ -1339,14 +1343,14 @@ ggplot(cm_mean, aes(x = pred_min, y = observed, fill = moyenne)) +
 
 **Traitement des données.** Pour chacun des 20 jeux de test, les classes prédites par le LASSO (`lambda.min`) sont croisées avec les classes réellement observées. Chaque cellule est divisée par le nombre total d'observations attribuées à la classe prédite correspondante. Les colonnes totalisent ainsi 100 % lorsque la classe a été prédite au moins une fois. Les proportions obtenues sont ensuite moyennées sur les 20 évaluations, et leur écart-type est calculé.
 
-**Résultats.**
-La comparaison des deux matrices de confusion révèle une différence importante entre la sensibilité du modèle et la précision de ses prédictions. Les classes 4, 5 et 7 présentent des recall relativement élevés (respectivement de 87 %, 78 % et 89 %), mais des précisions nettement plus faibles (de 28 %, 10 % et 39 %).
-Cette différence est particulièrement marquée pour la classe 5. Bien que le modèle identifie correctement 78 % des observations appartenant réellement à cette catégorie, seulement 10 % des observations prédites comme appartenant à la classe 5 sont effectivement de cette classe. La matrice normalisée par classe prédite montre que la majorité de ces prédictions correspondent en réalité à des observations de la classe 2.
+**Résultats.**  La matrice de confusion normalisée par classe prédite révèle des différences importantes dans la fiabilité des prédictions du LASSO selon les types de couverture forestière.
 
-**Interprétation.** 
+* La classe 2 présente la meilleure précision (79 %), suivie de la classe 3 (69 %) et de la classe 1 (68 %). Les observations attribuées à ces classes sont donc majoritairement correctement identifiées.
+* À l'inverse, les classes 5 et 4 présentent les précisions les plus faibles, avec respectivement 10 % et 28 % de prédictions correctes.
+* Les classes 6 et 7 affichent également des précisions relativement faibles, de 33 % et 39 % respectivement.
 
-* Ces résultats indiquent que le LASSO présente une capacité relativement élevée à détecter certaines classes forestières minoritaires, mais au prix d'un nombre important de faux positifs. Cette différence peut notamment être liée à la stratégie d'échantillonnage utilisée : les jeux d'entraînement sont équilibrés entre les sept classes, alors que les jeux de test conservent une distribution fortement déséquilibrée, dominée par les classes 1 et 2.
-* Le modèle est ainsi susceptible d'attribuer trop fréquemment certaines classes minoritaires à des observations appartenant aux catégories dominantes. Dans une perspective d'inventaire forestier, cette limite est importante, puisqu'elle pourrait conduire à une surestimation de certaines couvertures forestières.
+
+
 
 ```{r}
 
@@ -1415,7 +1419,16 @@ ggplot(
 
 ```
 ###### Conclusion des matrices
- L'analyse conjointe du rappel et de la précision montre que les performances du LASSO ne peuvent pas être appréciées uniquement à partir de sa capacité à retrouver les observations d'une classe. Il est également nécessaire d'évaluer la fiabilité des catégories prédites. Le F1-score permet de synthétiser ces deux dimensions et constitue donc un indicateur particulièrement pertinent pour comparer la qualité de classification des sept types de couverture forestière.
+a comparaison des deux matrices de confusion révèle des différences importantes entre la capacité du LASSO à identifier les observations d'une classe (rappel) et la fiabilité des prédictions attribuées à cette classe (précision).
+
+* Les classes 4, 5 et 7 (87 %, 78 % et 89 %) présentent des rappels relativement élevés mais des récisions nettement plus faibles (28 %, 10 % et 39 %)
+  * Cette différence est particulièrement marquée pour la classe 5 : bien que le modèle identifie correctement 78 % des observations appartenant réellement à cette catégorie, seulement 10 % des observations prédites comme appartenant à la classe 5 correspondent effectivement à cette classe.
+* À l'inverse, la classe 2 présente un rappel relativement faible (52 %), mais la meilleure précision (79 %). Le modèle ne parvient donc pas à retrouver une proportion importante des observations appartenant réellement à cette classe, mais les observations qu'il lui attribue sont majoritairement correctement classées.
+
+* Ces résultats indiquent que le LASSO présente une capacité relativement élevée à détecter certaines classes forestières minoritaires, mais au prix d'un nombre important de faux positifs. Cette différence peut notamment être liée à la stratégie d'échantillonnage utilisée : les jeux d'entraînement sont équilibrés entre les sept classes, alors que les jeux de test conservent une distribution fortement déséquilibrée (inspiré par la disitribution rélle des données), dominée par les classes 1 et 2.
+* Le modèle est ainsi susceptible d'attribuer trop fréquemment certaines classes minoritaires à des observations appartenant aux catégories dominantes. Dans une perspective d'inventaire forestier, cette limite est importante, puisqu'elle pourrait conduire à une surestimation de certaines couvertures forestières.
+
+L'analyse conjointe du rappel et de la précision montre que les performances du LASSO ne peuvent pas être appréciées uniquement à partir de sa capacité à retrouver les observations d'une classe. Il est également nécessaire d'évaluer la fiabilité des catégories prédites. Le F1-score permet de synthétiser ces deux dimensions et constitue donc un indicateur particulièrement pertinent pour comparer la qualité de classification des sept types de couverture forestière.
  
 ##### Sensibilité, précision et F1-score pour chaque couverture
 
