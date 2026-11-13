@@ -1,7 +1,33 @@
 ---
 title: "Analyse du jeu de données Covertype"
-author: "Paul Laporte, Anael Lenquette"
-format: html
+author:
+  - name: "Anaël Lenquette"
+  - name: "Paul Laporte"
+date: today
+date-format: "D MMMM YYYY"
+lang: fr
+number-sections: true
+number-depth: 6
+format:
+  html:
+    lightbox: auto
+    embed-resources: true
+    html-math-method: katex
+    toc: true
+    toc-location: left
+    toc-depth: 6
+    code-fold: true
+    code-tools: true
+    keep-md: false
+    keep-ipynb: false
+execute:
+  cache: false
+  warning: false
+  message: false
+editor:
+  markdown:
+    canonical: false
+    wrap: 72
 ---
 
 # 0. Importation et préparation des données
