@@ -905,37 +905,26 @@ L'**AUC-ROC multiclasses** de **`r round(baseline_lambda_min_metrics$roc_auc, 3)
 
 Le **Kappa de Cohen** (**`r round(baseline_lambda_min_metrics$kap, 3)`**) correspond, selon la classification de Landis et Koch (1977), à `r kappa_label(baseline_lambda_min_metrics$kap)`.
 
-#### Random Forest (sans tuning : hyperparamètres par défaut)
+#### Random Forest (hyperparamètres par défaut, sans tuning)
 
-Le Random Forest est ajusté **sans étape de validation croisée ni grille d'hyperparamètres** : `mtry` et `min_n` ne sont pas spécifiés, ce sont donc les valeurs par défaut de `ranger` qui s'appliquent (`mtry` = racine carrée du nombre de prédicteurs, soit 7 ; `min.node.size` = 10 en mode probabilités). Les fonctions ci-dessous sont les mêmes pour le baseline de 100 et pour les 20 sous-échantillons ; l'argument `tuning = TRUE` de `fit_rf()` redonne l'ancienne version avec tuning (grille + validation croisée 10 plis + règle 1-SE).
+Le Random Forest est ajusté **sans aucun tuning** (ni validation croisée, ni grille d'hyperparamètres), aussi bien pour le baseline de 100 que pour les 20 sous-échantillons : `mtry` et `min_n` ne sont pas spécifiés, ce sont donc les valeurs par défaut de `ranger` qui s'appliquent (`mtry` = racine carrée du nombre de prédicteurs, soit 7 ; `min.node.size` = 10 en mode probabilités), avec 500 arbres. Les mêmes fonctions sont utilisées pour le baseline et pour les 20 sous-échantillons.
 
 ```{r}
-precision_macro <- yardstick::metric_tweak("precision_macro", yardstick::precision, estimator = "macro")
-recall_macro    <- yardstick::metric_tweak("recall_macro",    yardstick::recall,    estimator = "macro")
-f_meas_macro    <- yardstick::metric_tweak("f_meas_macro",    yardstick::f_meas,    estimator = "macro")
-rf_metrics <- yardstick::metric_set(
-  yardstick::accuracy, yardstick::kap, precision_macro, recall_macro,
-  f_meas_macro, yardstick::mn_log_loss, yardstick::roc_auc
-)
-rf_selection_metric <- "f_meas_macro"
-rf_grid <- tidyr::crossing(mtry = c(3L, 7L, 12L), min_n = c(1L, 5L, 10L))
-
 # Empreinte de TOUT ce qui définit le modèle : données, prédicteurs, seed,
-# nb d'arbres, mode (défaut / tuning) et, si tuning, grille, métrique, nb de plis
+# nb d'arbres et nb de hilos
 rf_hash <- function(train_data, test_data, chosen_predictors, seed,
-                    trees = 500, grid = rf_grid, metric = rf_selection_metric,
-                    v = 10, rule = "one_std_err", tuning = FALSE) {
+                    trees = 500,
+                    threads = max(1, parallel::detectCores() - 2)) {
   rlang::hash(list(
     as.data.frame(dplyr::ungroup(train_data)),
     as.data.frame(dplyr::ungroup(test_data)),
-    chosen_predictors, seed, trees, tuning,
-    if (tuning) list(as.data.frame(grid), metric, v, rule) else "defaut_ranger"
+    chosen_predictors, seed, trees, as.integer(threads)
   ))
 }
 
+# Ajustement SANS tuning : mtry / min_n non spécifiés -> valeurs par défaut de ranger
 fit_rf <- function(train_data, test_data, chosen_predictors, seed = 9,
-                   trees = 500, grid = rf_grid, metric = rf_selection_metric,
-                   v = 10, tuning = FALSE,
+                   trees = 500,
                    threads = max(1, parallel::detectCores() - 2)) {
 
   rf_train <- as.data.frame(dplyr::ungroup(train_data))
@@ -956,55 +945,21 @@ fit_rf <- function(train_data, test_data, chosen_predictors, seed = 9,
 
   rf_formula <- reformulate(chosen_predictors, response = "Cover_Type")
 
-  if (!tuning) {
-    # --- SANS tuning : mtry / min_n non spécifiés -> valeurs par défaut de ranger ---
-    rf_spec <- parsnip::rand_forest(trees = trees) %>%
-      parsnip::set_engine("ranger", splitrule = "gini", seed = seed, num.threads = threads) %>%
-      parsnip::set_mode("classification")
-    rf_workflow <- workflows::workflow() %>%
-      workflows::add_formula(rf_formula) %>%
-      workflows::add_model(rf_spec)
+  rf_spec <- parsnip::rand_forest(trees = trees) %>%
+    parsnip::set_engine("ranger", splitrule = "gini", seed = seed, num.threads = threads) %>%
+    parsnip::set_mode("classification")
+  rf_workflow <- workflows::workflow() %>%
+    workflows::add_formula(rf_formula) %>%
+    workflows::add_model(rf_spec)
 
-    training_time <- system.time({
-      rf_final_fit <- parsnip::fit(rf_workflow, data = rf_train)
-    })
+  # --- Entraînement (TRAIN uniquement) ---
+  training_time <- system.time({
+    rf_final_fit <- parsnip::fit(rf_workflow, data = rf_train)
+  })
 
-    # Valeurs réellement utilisées par ranger (pour traçabilité)
-    rf_engine <- workflows::extract_fit_engine(rf_final_fit)
-    rf_best_params <- tibble::tibble(
-      mtry = rf_engine$mtry, min_n = rf_engine$min.node.size, .config = "defaut_ranger"
-    )
-    rf_best_max <- NULL
-    rf_cv_metrics <- NULL
-
-  } else {
-    # --- AVEC tuning : validation croisée + grille (TRAIN uniquement) ---
-    rf_spec <- parsnip::rand_forest(trees = trees, mtry = tune::tune(), min_n = tune::tune()) %>%
-      parsnip::set_engine("ranger", splitrule = "gini", seed = seed, num.threads = 1) %>%
-      parsnip::set_mode("classification")
-    rf_workflow <- workflows::workflow() %>%
-      workflows::add_formula(rf_formula) %>%
-      workflows::add_model(rf_spec)
-
-    set.seed(seed)
-    rf_folds <- rsample::vfold_cv(rf_train, v = v, strata = Cover_Type)
-    set.seed(seed)
-    training_time <- system.time({
-      rf_tuning_res <- tune::tune_grid(
-        rf_workflow, resamples = rf_folds, grid = grid, metrics = rf_metrics,
-        control = tune::control_grid(save_pred = TRUE, verbose = FALSE)
-      )
-    })
-    rf_best_params <- tune::select_by_one_std_err(
-      rf_tuning_res, dplyr::desc(min_n), mtry, metric = metric
-    )
-    rf_best_max   <- tune::select_best(rf_tuning_res, metric = metric)
-    rf_cv_metrics <- tune::collect_metrics(rf_tuning_res)
-
-    rf_final_fit <- rf_workflow %>%
-      tune::finalize_workflow(rf_best_params) %>%
-      parsnip::fit(data = rf_train)
-  }
+  # Hyperparamètres réellement utilisés par ranger (traçabilité)
+  rf_engine <- workflows::extract_fit_engine(rf_final_fit)
+  rf_params <- tibble::tibble(mtry = rf_engine$mtry, min_n = rf_engine$min.node.size)
 
   # --- Prédictions (TEST) ---
   prediction_time <- system.time({
@@ -1017,10 +972,8 @@ fit_rf <- function(train_data, test_data, chosen_predictors, seed = 9,
 
   list(
     model           = rf_final_fit,
-    tuning          = tuning,
-    best_params     = rf_best_params,
-    best_max        = rf_best_max,
-    cv_metrics      = rf_cv_metrics,
+    threads         = as.integer(threads),
+    params          = rf_params,
     true_classes    = rf_test$Cover_Type,
     predictions     = list(class = pred_class, proba = proba),
     train_ids       = rf_train$row_id,
@@ -1032,12 +985,10 @@ fit_rf <- function(train_data, test_data, chosen_predictors, seed = 9,
 
 # Cache sûr : on ne recharge que si les données/réglages sont identiques
 fit_rf_cached <- function(path, train_data, test_data, chosen_predictors,
-                          seed = 9, trees = 500, grid = rf_grid,
-                          metric = rf_selection_metric, v = 10, tuning = FALSE,
+                          seed = 9, trees = 500,
                           threads = max(1, parallel::detectCores() - 2),
                           notify_label = NULL) {
-  h <- rf_hash(train_data, test_data, chosen_predictors, seed, trees, grid, metric, v,
-               tuning = tuning)
+  h <- rf_hash(train_data, test_data, chosen_predictors, seed, trees, threads)
   if (file.exists(path)) {
     old <- readRDS(path)
     if (identical(old$data_hash, h)) {
@@ -1053,8 +1004,7 @@ fit_rf_cached <- function(path, train_data, test_data, chosen_predictors,
   }
   notify(paste0("Started: ", notify_label))
 
-  res <- fit_rf(train_data, test_data, chosen_predictors, seed, trees, grid, metric, v,
-                tuning = tuning, threads = threads)
+  res <- fit_rf(train_data, test_data, chosen_predictors, seed, trees, threads)
   res$data_hash <- h
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
   saveRDS(res, path)
@@ -1072,13 +1022,13 @@ evaluate_rf_fit <- function(fit, truth_check, label = "Random Forest") {
 }
 
 # ---- Vérifie si deux ajustements RF sont le MÊME modèle ----
-# 1) mêmes données/réglages (hash)  2) mêmes hyperparamètres utilisés
+# 1) mêmes données/réglages (hash)  2) même nb de hilos + mêmes hyperparamètres
 # 3) mêmes ids train/test           4) mêmes prédictions (classes + probas)
 rf_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
   checks <- c(
     hash_identique   = identical(a$data_hash, b$data_hash),
-    memes_params     = isTRUE(all.equal(as.data.frame(a$best_params)[, c("mtry", "min_n")],
-                                        as.data.frame(b$best_params)[, c("mtry", "min_n")])),
+    memes_threads    = identical(a$threads, b$threads),
+    memes_params     = isTRUE(all.equal(as.data.frame(a$params), as.data.frame(b$params))),
     memes_train_ids  = identical(a$train_ids, b$train_ids),
     memes_test_ids   = identical(a$test_ids,  b$test_ids),
     memes_classes    = identical(as.character(a$predictions$class),
@@ -1094,20 +1044,15 @@ rf_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
 ```{r}
 outdir <- "results.objects"
 
-# Interrupteur : FALSE = hyperparamètres par défaut ; TRUE = avec tuning (beaucoup plus long)
-rf_tuning <- FALSE
-rf_tag    <- if (rf_tuning) "tuned" else "defaut"
-
 rf_100_fit <- fit_rf_cached(
-  path              = file.path(outdir, sprintf("rf_%s_100_fit_01.rds", rf_tag)),
+  path              = file.path(outdir, "rf_defaut_100_fit_01.rds"),
   train_data        = covtype_subset_100_train,
   test_data         = covtype_subset_100_test,
   chosen_predictors = predictors,
   seed              = 9,
-  tuning            = rf_tuning,
   notify_label      = "RF 100 subset 1"
 )
-rf_100_fit$best_params   # hyperparamètres utilisés (défauts de ranger si tuning = FALSE)
+rf_100_fit$params   # hyperparamètres utilisés (valeurs par défaut de ranger)
 
 rf_test_metrics <- evaluate_rf_fit(
   fit         = rf_100_fit,
@@ -1118,9 +1063,9 @@ rf_test_metrics
 
 # Test "même modèle ?" (recalcul indépendant vs objet sauvegardé)
 rf_100_check <- fit_rf(covtype_subset_100_train, covtype_subset_100_test, predictors,
-                       seed = 9, tuning = rf_tuning)
+                       seed = 9, threads = rf_100_fit$threads)
 rf_100_check$data_hash <- rf_hash(covtype_subset_100_train, covtype_subset_100_test,
-                                  predictors, 9, tuning = rf_tuning)
+                                  predictors, 9, threads = rf_100_fit$threads)
 rf_same_model(rf_100_fit, rf_100_check)
 
 # Contrôle : LASSO et RF baseline utilisent exactement les mêmes données
@@ -1134,7 +1079,7 @@ stopifnot(
 
 ##### Résultats du Random Forest baseline
 
-Avec les hyperparamètres par défaut (`mtry` = `r rf_100_fit$best_params$mtry`, `min_n` = `r rf_100_fit$best_params$min_n`, 500 arbres), le Random Forest entraîné sur 100 observations par classe obtient une accuracy de **`r round(100 * rf_test_metrics$accuracy, 2)` %**, une précision macro-moyennée de **`r round(100 * rf_test_metrics$precision, 2)` %**, un rappel macro-moyenné de **`r round(100 * rf_test_metrics$recall, 2)` %** et un F1-score macro-moyenné de **`r round(100 * rf_test_metrics$f_meas, 2)` %**. Le Kappa de Cohen (**`r round(rf_test_metrics$kap, 3)`**) correspond à `r kappa_label(rf_test_metrics$kap)`, la log-loss vaut **`r round(rf_test_metrics$mn_log_loss, 3)`** et l'AUC-ROC multiclasses **`r round(rf_test_metrics$roc_auc, 3)`**. Comme pour le LASSO, la log-loss est à interpréter avec prudence (entraînement équilibré, test à distribution naturelle).
+Avec les hyperparamètres par défaut (`mtry` = `r rf_100_fit$params$mtry`, `min_n` = `r rf_100_fit$params$min_n`, 500 arbres), le Random Forest entraîné sur 100 observations par classe obtient une accuracy de **`r round(100 * rf_test_metrics$accuracy, 2)` %**, une précision macro-moyennée de **`r round(100 * rf_test_metrics$precision, 2)` %**, un rappel macro-moyenné de **`r round(100 * rf_test_metrics$recall, 2)` %** et un F1-score macro-moyenné de **`r round(100 * rf_test_metrics$f_meas, 2)` %**. Le Kappa de Cohen (**`r round(rf_test_metrics$kap, 3)`**) correspond à `r kappa_label(rf_test_metrics$kap)`, la log-loss vaut **`r round(rf_test_metrics$mn_log_loss, 3)`** et l'AUC-ROC multiclasses **`r round(rf_test_metrics$roc_auc, 3)`**. Comme pour le LASSO, la log-loss est à interpréter avec prudence (entraînement équilibré, test à distribution naturelle).
 
 
 ## c. Test sur les 20 sous-échantillons
@@ -1693,7 +1638,7 @@ La comparaison avec Random Forest devra porter sur **les mêmes 20 couples entra
 
 ### Random Forest (hyperparamètres par défaut)
 
-Le Random Forest est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`), avec les mêmes fonctions que pour le baseline (`fit_rf_cached()`, `evaluate_rf_fit()`) et sans tuning (`rf_tuning <- FALSE`, défini plus haut).
+Le Random Forest est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`), avec les mêmes fonctions que pour le baseline (`fit_rf_cached()`, `evaluate_rf_fit()`) et sans tuning (hyperparamètres par défaut de `ranger`).
 
 ##### Exécution du modèle
 
@@ -1702,16 +1647,14 @@ n.test.run <- length(covtype_subset)
 covtype_rf_batch <- vector("list", n.test.run)
 
 # ranger parallélise déjà en interne (num.threads) : pas de cluster doParallel ici
-# (avec rf_tuning = TRUE, fit_rf() passe en num.threads = 1 et peut être parallélisé par foreach)
 tryCatch({
   for (i in seq_len(n.test.run)) {
     covtype_rf_batch[[i]] <- fit_rf_cached(
-      path              = file.path(outdir, sprintf("rf_%s_fit_%02d.rds", rf_tag, i)),
+      path              = file.path(outdir, sprintf("rf_defaut_fit_%02d.rds", i)),
       train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
       test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
       chosen_predictors = predictors,
       seed              = 9 + i,
-      tuning            = rf_tuning,
       notify_label      = paste("RF subset", i)
     )
   }
@@ -1774,8 +1717,8 @@ rf_summary <- data.frame(
   subset          = seq_along(covtype_rf_batch),
   train_sec       = sapply(covtype_rf_batch, function(x) x$training_time),
   pred_sec        = sapply(covtype_rf_batch, function(x) x$prediction_time),
-  mtry            = sapply(covtype_rf_batch, function(x) x$best_params$mtry),
-  min_n           = sapply(covtype_rf_batch, function(x) x$best_params$min_n)
+  mtry            = sapply(covtype_rf_batch, function(x) x$params$mtry),
+  min_n           = sapply(covtype_rf_batch, function(x) x$params$min_n)
 )
 ```
 
