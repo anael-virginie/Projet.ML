@@ -61,8 +61,8 @@ library(ggplot2)
 library(dplyr)   # chargé en dernier pour que select(), filter()... pointent vers dplyr
 
 # Fonction utilitaire générique (cache disque) - conservée pour d'autres modèles.
-# Pour le LASSO, on utilise fit_lasso_cached() (plus bas), qui vérifie que les
-# données n'ont pas changé avant de recharger un .rds.
+# Pour le LASSO / Ridge / RF, on utilise fit_*_cached() (plus bas), qui vérifie
+# que les données n'ont pas changé avant de recharger un .rds.
 compute_or_load <- function(object_name,
                             path = NULL,
                             compute,
@@ -865,7 +865,7 @@ data.frame(
 n_test_100 <- nrow(covtype_subset_100_test)
 ```
 
-On prend dans le premier `covtype_subset` 100 lignes par classe pour l'entraînement. Comme pour les 20 sous-échantillons de 2000, le jeu de test conserve la **distribution naturelle** des classes (déséquilibrée), mais sur un petit effectif (`r n_test_100` observations, soit 20 % de la taille du train de 700, tirées de façon stratifiée proportionnelle dans le test du sous-échantillon 1 ; au moins une observation par classe) et les variables topographiques sont standardisées avec la moyenne et l'écart-type du train de 100 uniquement. LASSO et Random Forest utilisent **exactement les mêmes** jeux `covtype_subset_100_train` / `covtype_subset_100_test`.
+On prend dans le premier `covtype_subset` 100 lignes par classe pour l'entraînement. Comme pour les 20 sous-échantillons de 2000, le jeu de test conserve la **distribution naturelle** des classes (déséquilibrée), mais sur un petit effectif (`r n_test_100` observations, soit 20 % de la taille du train de 700, tirées de façon stratifiée proportionnelle dans le test du sous-échantillon 1 ; au moins une observation par classe) et les variables topographiques sont standardisées avec la moyenne et l'écart-type du train de 100 uniquement. LASSO, Ridge et Random Forest utilisent **exactement les mêmes** jeux `covtype_subset_100_train` / `covtype_subset_100_test`.
 
 
 #### Régression logistique multinomiale LASSO
@@ -904,6 +904,210 @@ La **log-loss** multinomiale (**`r round(baseline_lambda_min_metrics$mn_log_loss
 L'**AUC-ROC multiclasses** de **`r round(baseline_lambda_min_metrics$roc_auc, 3)`** renseigne sur la capacité de discrimination entre les différents types de couverture forestière.
 
 Le **Kappa de Cohen** (**`r round(baseline_lambda_min_metrics$kap, 3)`**) correspond, selon la classification de Landis et Koch (1977), à `r kappa_label(baseline_lambda_min_metrics$kap)`.
+
+#### Régression logistique multinomiale Ridge
+
+Le Ridge est ajusté avec `glmnet` (`alpha = 0`), exactement comme le LASSO (même `cv.glmnet`, mêmes folds grâce à la même graine, mêmes jeux train/test). Seule la pénalité change (L2 au lieu de L1) : le Ridge rétrécit tous les coefficients sans jamais les annuler, il ne réalise donc **aucune sélection de variables**. Comme pour le Random Forest, on vérifie que deux ajustements successifs donnent bien le même modèle (même hash, même nombre de hilos, mêmes hyperparamètres, mêmes prédictions). Pour `cv.glmnet`, le « nombre de hilos » correspond au nombre de workers `doParallel` enregistrés (1 en mode séquentiel).
+
+```{r}
+# Empreinte de TOUT ce qui définit le modèle : données, prédicteurs, seed,
+# alpha et nombre de workers (hilos)
+ridge_hash <- function(train_data, test_data, chosen_predictors, seed,
+                       alpha = 0, threads = 1L) {
+  rlang::hash(list(
+    "ridge",
+    as.data.frame(dplyr::ungroup(train_data)),
+    as.data.frame(dplyr::ungroup(test_data)),
+    chosen_predictors, seed, alpha, as.integer(threads)
+  ))
+}
+
+# Nombre de hilos réellement utilisés : workers foreach si parallel = TRUE, 1 sinon
+ridge_threads <- function(parallel) {
+  if (isTRUE(parallel)) as.integer(foreach::getDoParWorkers()) else 1L
+}
+
+fit_ridge <- function(train_data,
+                      test_data,
+                      chosen_predictors,
+                      model_name = "Multinomial Ridge",
+                      lambdas = c("lambda.min", "lambda.1se"),
+                      seed = 9,
+                      parallel = FALSE) {
+
+  train_data <- dplyr::ungroup(train_data)
+  test_data  <- dplyr::ungroup(test_data)
+
+  # --- Garde-fous (identiques à fit_lasso) ---
+  stopifnot(
+    all(chosen_predictors %in% names(train_data)),
+    all(chosen_predictors %in% names(test_data)),
+    !any(c("Cover_Type", "row_id") %in% chosen_predictors)
+  )
+  if ("row_id" %in% names(train_data) && "row_id" %in% names(test_data)) {
+    n_overlap <- length(intersect(train_data$row_id, test_data$row_id))
+    if (n_overlap > 0) stop("Fuite : ", n_overlap, " observations communes entre train et test.")
+  }
+
+  # --- Matrices ---
+  x_train <- as.matrix(dplyr::select(train_data, dplyr::all_of(chosen_predictors)))
+  x_test  <- as.matrix(dplyr::select(test_data,  dplyr::all_of(chosen_predictors)))
+  y_train <- droplevels(factor(train_data$Cover_Type))
+  y_test  <- factor(test_data$Cover_Type, levels = levels(y_train))
+  stopifnot(!anyNA(y_test), identical(colnames(x_train), colnames(x_test)))
+
+  threads <- ridge_threads(parallel)
+
+  # --- 1. Validation croisée (uniquement sur TRAIN) ---
+  set.seed(seed)
+  training_time <- system.time({
+    cv_model <- glmnet::cv.glmnet(
+      x_train, y_train,
+      family = "multinomial",
+      alpha = 0,                       # <- Ridge
+      type.multinomial = "grouped",
+      parallel = parallel,
+      maxit = 1000000
+    )
+  })
+
+  # --- 2. Prédictions (uniquement sur TEST) ---
+  prediction_time <- system.time({
+    predictions <- lapply(lambdas, function(lambda) {
+      list(
+        class = factor(
+          as.vector(predict(cv_model, newx = x_test, s = lambda, type = "class")),
+          levels = levels(y_test)
+        ),
+        proba = predict(cv_model, newx = x_test, s = lambda, type = "response")
+      )
+    })
+  })
+  names(predictions) <- lambdas
+
+  list(
+    model           = cv_model,
+    threads         = threads,
+    params          = tibble::tibble(alpha = 0,
+                                     lambda.min = cv_model$lambda.min,
+                                     lambda.1se = cv_model$lambda.1se),
+    true_classes    = y_test,
+    predictions     = predictions,
+    train_ids       = if ("row_id" %in% names(train_data)) train_data$row_id else NULL,
+    test_ids        = if ("row_id" %in% names(test_data))  test_data$row_id  else NULL,
+    training_time   = unname(training_time["elapsed"]),
+    prediction_time = unname(prediction_time["elapsed"])
+  )
+}
+
+# Cache sûr : on ne recharge que si les données/réglages sont identiques
+fit_ridge_cached <- function(path, train_data, test_data, chosen_predictors,
+                             seed, parallel = FALSE, notify_label = NULL) {
+
+  h <- ridge_hash(train_data, test_data, chosen_predictors, seed,
+                  alpha = 0, threads = ridge_threads(parallel))
+
+  if (file.exists(path)) {
+    old <- readRDS(path)
+    if (identical(old$data_hash, h)) {
+      message("[cache] ", basename(path), " : données identiques, chargé depuis le disque.")
+      return(old)
+    }
+    message("[cache] ", basename(path), " : obsolète (données/réglages différents), recalcul.")
+  }
+
+  notify <- function(msg) {
+    if (!is.null(notify_label) && exists("notify_telegram", mode = "function"))
+      try(notify_telegram(msg), silent = TRUE)
+  }
+  notify(paste0("Started: ", notify_label))
+
+  res <- fit_ridge(train_data, test_data, chosen_predictors,
+                   seed = seed, parallel = parallel)
+  res$data_hash <- h
+
+  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+  saveRDS(res, path)
+  notify(paste0("Completed: ", notify_label))
+  res
+}
+
+# Évaluation identique à celle du LASSO (même logique lambda.min / lambda.1se)
+evaluate_ridge_fit <- function(fit, truth_check, label = "Ridge",
+                               lambdas = c("lambda.min", "lambda.1se")) {
+  evaluate_lasso_fit(fit, truth_check, label, lambdas)
+}
+
+# ---- Vérifie si deux ajustements Ridge sont le MÊME modèle ----
+# 1) mêmes données/réglages (hash)  2) même nb de hilos + mêmes hyperparamètres
+# 3) mêmes ids train/test           4) mêmes prédictions (classes + probas)
+ridge_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
+  same_pred <- function(lt) {
+    identical(as.character(a$predictions[[lt]]$class),
+              as.character(b$predictions[[lt]]$class)) &&
+      isTRUE(all.equal(as.numeric(a$predictions[[lt]]$proba),
+                       as.numeric(b$predictions[[lt]]$proba),
+                       tolerance = tol))
+  }
+  checks <- c(
+    hash_identique   = identical(a$data_hash, b$data_hash),
+    memes_threads    = identical(a$threads, b$threads),
+    memes_params     = isTRUE(all.equal(as.data.frame(a$params), as.data.frame(b$params),
+                                        tolerance = tol)),
+    memes_train_ids  = identical(a$train_ids, b$train_ids),
+    memes_test_ids   = identical(a$test_ids,  b$test_ids),
+    memes_pred_min   = same_pred("lambda.min"),
+    memes_pred_1se   = same_pred("lambda.1se")
+  )
+  if (verbose) print(checks)
+  all(checks)
+}
+```
+
+```{r}
+outdir <- "results.objects"
+
+ridge_100_fit <- fit_ridge_cached(
+  path              = file.path(outdir, "ridge_100_fit_01.rds"),
+  train_data        = covtype_subset_100_train,
+  test_data         = covtype_subset_100_test,
+  chosen_predictors = predictors,
+  seed              = 9 + 1,
+  parallel          = FALSE,
+  notify_label      = "Ridge 100 subset 1"
+)
+ridge_100_fit$params    # alpha = 0 et lambdas choisis par CV
+ridge_100_fit$threads
+
+ridge_baseline_metrics <- evaluate_ridge_fit(
+  fit         = ridge_100_fit,
+  truth_check = covtype_subset_100_test$Cover_Type,
+  label       = "Baseline Ridge"
+)
+ridge_baseline_min_metrics <- dplyr::filter(ridge_baseline_metrics, lambda == "lambda.min")
+ridge_baseline_1se_metrics <- dplyr::filter(ridge_baseline_metrics, lambda == "lambda.1se")
+ridge_baseline_metrics
+
+# Test "même modèle ?" (recalcul indépendant vs objet sauvegardé)
+ridge_100_check <- fit_ridge(covtype_subset_100_train, covtype_subset_100_test, predictors,
+                             seed = 9 + 1, parallel = FALSE)
+ridge_100_check$data_hash <- ridge_hash(covtype_subset_100_train, covtype_subset_100_test,
+                                        predictors, 9 + 1, alpha = 0,
+                                        threads = ridge_100_check$threads)
+ridge_same_model(ridge_100_fit, ridge_100_check)
+
+# Contrôle : LASSO et Ridge baseline utilisent exactement les mêmes données
+stopifnot(
+  identical(ridge_100_fit$train_ids, lasso_100_fit$train_ids),
+  identical(ridge_100_fit$test_ids,  lasso_100_fit$test_ids),
+  identical(as.character(ridge_100_fit$true_classes),
+            as.character(lasso_100_fit$true_classes))
+)
+```
+
+##### Résultats du Ridge baseline
+
+Le Ridge (`alpha` = 0, `lambda.min` = `r signif(ridge_100_fit$params$lambda.min, 3)`) entraîné sur 100 observations par classe obtient une accuracy de **`r round(100 * ridge_baseline_min_metrics$accuracy, 2)` %**, une précision macro-moyennée de **`r round(100 * ridge_baseline_min_metrics$precision, 2)` %**, un rappel macro-moyenné de **`r round(100 * ridge_baseline_min_metrics$recall, 2)` %** et un F1-score macro-moyenné de **`r round(100 * ridge_baseline_min_metrics$f_meas, 2)` %**. Le Kappa de Cohen (**`r round(ridge_baseline_min_metrics$kap, 3)`**) correspond à `r kappa_label(ridge_baseline_min_metrics$kap)`, la log-loss vaut **`r round(ridge_baseline_min_metrics$mn_log_loss, 3)`** et l'AUC-ROC multiclasses **`r round(ridge_baseline_min_metrics$roc_auc, 3)`**. Comme pour le LASSO, la log-loss est à interpréter avec prudence (entraînement équilibré, test à distribution naturelle). Contrairement au LASSO, le Ridge ne sélectionne aucune variable : il rétrécit tous les coefficients sans jamais les annuler.
 
 #### Random Forest (hyperparamètres par défaut, sans tuning)
 
@@ -1068,11 +1272,15 @@ rf_100_check$data_hash <- rf_hash(covtype_subset_100_train, covtype_subset_100_t
                                   predictors, 9, threads = rf_100_fit$threads)
 rf_same_model(rf_100_fit, rf_100_check)
 
-# Contrôle : LASSO et RF baseline utilisent exactement les mêmes données
+# Contrôle : LASSO, Ridge et RF baseline utilisent exactement les mêmes données
 stopifnot(
   identical(lasso_100_fit$train_ids, rf_100_fit$train_ids),
   identical(lasso_100_fit$test_ids,  rf_100_fit$test_ids),
+  identical(ridge_100_fit$train_ids, rf_100_fit$train_ids),
+  identical(ridge_100_fit$test_ids,  rf_100_fit$test_ids),
   identical(as.character(lasso_100_fit$true_classes),
+            as.character(rf_100_fit$true_classes)),
+  identical(as.character(ridge_100_fit$true_classes),
             as.character(rf_100_fit$true_classes))
 )
 ```
@@ -1634,11 +1842,129 @@ Les évaluations précédentes distinguent trois dimensions complémentaires : *
 
 Les 20 répétitions permettent d'apprécier la sensibilité des performances aux tirages train/test, mais ces répétitions ne sont pas indépendantes, puisque certaines observations reviennent dans plusieurs sous-échantillons. Les tests conservent une distribution proche de celle du jeu initial, tandis que l'apprentissage est équilibré par classe : ce choix favorise l'exposition du modèle aux classes minoritaires, mais peut modifier ses probabilités prédites. Enfin, les partitions étant aléatoires et non spatiales, elles ne démontrent pas à elles seules que le modèle se généraliserait correctement à des territoires géographiques entièrement nouveaux.
 
-La comparaison avec Random Forest devra porter sur **les mêmes 20 couples entraînement/test** pour permettre une comparaison appariée pertinente des algorithmes. Les résultats du Random Forest entraîné sur le petit *baseline* de 100 observations par classe, présentés plus haut, ne doivent pas être comparés directement à ceux du LASSO entraîné sur 2 000 observations par classe.
+La comparaison avec Ridge et Random Forest devra porter sur **les mêmes 20 couples entraînement/test** pour permettre une comparaison appariée pertinente des algorithmes. Les résultats des baselines entraînés sur 100 observations par classe, présentés plus haut, ne doivent pas être comparés directement à ceux du LASSO entraîné sur 2 000 observations par classe.
+
+### Ridge
+
+Le Ridge est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`, donc mêmes folds de validation croisée), avec les mêmes fonctions que pour le baseline (`fit_ridge_cached()`, `evaluate_ridge_fit()`). La seule différence avec le LASSO est la pénalité (`alpha = 0`).
+
+##### Exécution du modèle
+
+```{r}
+covtype_ridge_batch <- vector("list", n.test.run)
+cl <- NULL
+
+if (use_parallel) {
+  cl <- parallel::makeCluster(max(1, parallel::detectCores() - 2))
+  doParallel::registerDoParallel(cl)
+}
+
+tryCatch({
+  for (i in seq_len(n.test.run)) {
+    covtype_ridge_batch[[i]] <- fit_ridge_cached(
+      path              = file.path(outdir, sprintf("ridge_fit_%02d.rds", i)),
+      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
+      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
+      chosen_predictors = predictors,
+      seed              = 9 + i,
+      parallel          = use_parallel,
+      notify_label      = paste("Ridge subset", i)
+    )
+  }
+},
+error     = function(e) message("Error dans subset: ", conditionMessage(e)),
+interrupt = function(e) message("Interrompu par user"),
+finally   = stop_cluster(cl)
+)
+```
+
+##### Calcul de prédictions
+
+```{r}
+#| label: calcul-predictions-ridge
+
+# 1. Vérification : identifiants du sous-échantillon i + même test que le LASSO
+for (i in seq_along(covtype_ridge_batch)) {
+  fit <- covtype_ridge_batch[[i]]
+  stopifnot(
+    identical(fit$train_ids, covtype_subset[[i]]$train$row_id),
+    identical(fit$test_ids,  covtype_subset[[i]]$test$row_id),
+    identical(fit$test_ids,  covtype_lasso_batch[[i]]$test_ids)   # même test que le LASSO
+  )
+}
+
+# 2. Métriques globales : une ligne par sous-échantillon et par lambda
+ridge_metrics <- list()
+for (i in seq_along(covtype_ridge_batch)) {
+  res <- evaluate_ridge_fit(
+    fit         = covtype_ridge_batch[[i]],
+    truth_check = covtype_subset[[i]]$test$Cover_Type,   # test du MÊME sous-échantillon i
+    label       = paste0("subset_", i)
+  )
+  res$subset <- i
+  ridge_metrics[[i]] <- res
+}
+ridge_metrics <- dplyr::bind_rows(ridge_metrics)
+
+# 3. Format long (pour les graphiques avec facet_wrap)
+ridge_long <- tidyr::pivot_longer(
+  ridge_metrics,
+  cols      = -c(subset, model, lambda),
+  names_to  = "metric",
+  values_to = "value"
+)
+ridge_min <- dplyr::filter(ridge_long, lambda == "lambda.min")
+
+# 4. Prédictions : une ligne par observation du test
+pred_all_ridge <- list()
+for (i in seq_along(covtype_ridge_batch)) {
+  fit <- covtype_ridge_batch[[i]]
+  pred_all_ridge[[i]] <- data.frame(
+    subset   = i,
+    observed = fit$true_classes,
+    pred_min = fit$predictions[["lambda.min"]]$class
+  )
+}
+pred_all_ridge <- dplyr::bind_rows(pred_all_ridge)
+
+# 5. Résumé : temps, hilos et lambdas choisis
+ridge_summary <- data.frame(
+  subset     = seq_along(covtype_ridge_batch),
+  train_sec  = sapply(covtype_ridge_batch, function(x) x$training_time),
+  pred_sec   = sapply(covtype_ridge_batch, function(x) x$prediction_time),
+  threads    = sapply(covtype_ridge_batch, function(x) x$threads),
+  lambda_min = sapply(covtype_ridge_batch, function(x) x$params$lambda.min),
+  lambda_1se = sapply(covtype_ridge_batch, function(x) x$params$lambda.1se)
+)
+#ridge_summary
+```
+
+##### Évaluation globale du Ridge (`lambda.min`)
+
+```{r}
+#| label: tab-evaluation-ridge
+#| echo: false
+
+ridge_resume <- ridge_min %>%
+  dplyr::group_by(metric) %>%
+  dplyr::summarise(
+    moyenne    = mean(value, na.rm = TRUE),
+    ecart_type = sd(value, na.rm = TRUE),
+    n          = sum(!is.na(value)),
+    .groups    = "drop"
+  )
+
+ridge_resume %>%
+  dplyr::mutate(moyenne = round(moyenne, 3), ecart_type = round(ecart_type, 3)) %>%
+  knitr::kable(
+    col.names = c("Métrique", "Moyenne", "Écart-type", "Tests valides"),
+    caption = "Performances du Ridge (lambda.min) sur les 20 tests"
+  )
+```
 
 ### Random Forest (hyperparamètres par défaut)
 
-Le Random Forest est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`), avec les mêmes fonctions que pour le baseline (`fit_rf_cached()`, `evaluate_rf_fit()`) et sans tuning (hyperparamètres par défaut de `ranger`).
+Le Random Forest est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO et le Ridge (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`), avec les mêmes fonctions que pour le baseline (`fit_rf_cached()`, `evaluate_rf_fit()`) et sans tuning (hyperparamètres par défaut de `ranger`).
 
 ##### Exécution du modèle
 
@@ -1675,7 +2001,8 @@ for (i in seq_along(covtype_rf_batch)) {
   stopifnot(
     identical(fit$train_ids, covtype_subset[[i]]$train$row_id),
     identical(fit$test_ids,  covtype_subset[[i]]$test$row_id),
-    identical(fit$test_ids,  covtype_lasso_batch[[i]]$test_ids)   # même test que le LASSO
+    identical(fit$test_ids,  covtype_lasso_batch[[i]]$test_ids),   # même test que le LASSO
+    identical(fit$test_ids,  covtype_ridge_batch[[i]]$test_ids)    # même test que le Ridge
   )
 }
 
@@ -1745,13 +2072,13 @@ rf_resume %>%
   )
 ```
 
-##### Performances par classe : rappel, précision et F1-score (RF vs LASSO)
+##### Performances par classe : rappel, précision et F1-score (RF vs Ridge vs LASSO)
 
 ```{r}
-#| label: fig-precision-rappel-f1-rf-lasso
-#| fig-cap: "Sensibilité, précision et F1-score par classe forestière : Random Forest (hyperparamètres par défaut) et LASSO (lambda.min), moyennes des 20 tests et écarts-types."
+#| label: fig-precision-rappel-f1-3-modeles
+#| fig-cap: "Sensibilité, précision et F1-score par classe forestière : Random Forest (hyperparamètres par défaut), Ridge et LASSO (lambda.min), moyennes des 20 tests et écarts-types."
 #| fig-width: 10
-#| fig-height: 8
+#| fig-height: 11
 #| echo: false
 
 # Même logique one-vs-rest que pour le LASSO, appliquée à n'importe quel data.frame
@@ -1776,9 +2103,11 @@ per_class_scores <- function(df, pred_col) {
 }
 
 per_class_both <- dplyr::bind_rows(
-  per_class_scores(pred_all_rf, "pred")     %>% dplyr::mutate(algo = "Random Forest"),
-  per_class_scores(pred_all,    "pred_min") %>% dplyr::mutate(algo = "LASSO")
-)
+  per_class_scores(pred_all_rf,    "pred")     %>% dplyr::mutate(algo = "Random Forest"),
+  per_class_scores(pred_all_ridge, "pred_min") %>% dplyr::mutate(algo = "Ridge"),
+  per_class_scores(pred_all,       "pred_min") %>% dplyr::mutate(algo = "LASSO")
+) %>%
+  dplyr::mutate(algo = factor(algo, levels = c("LASSO", "Ridge", "Random Forest")))
 
 per_class_both_resume <- per_class_both %>%
   tidyr::pivot_longer(c(recall, precision, f1), names_to = "metric", values_to = "value") %>%
@@ -1799,19 +2128,21 @@ ggplot(per_class_both_resume, aes(x = class, y = moyenne, fill = metric)) +
   theme(legend.position = "bottom")
 ```
 
-##### Comparaison appariée LASSO vs Random Forest (mêmes 20 couples entraînement/test)
+##### Comparaison appariée LASSO vs Ridge vs Random Forest (mêmes 20 couples entraînement/test)
 
 ```{r}
-#| label: fig-comparaison-lasso-rf
-#| fig-cap: "Comparaison appariée LASSO (lambda.min) / Random Forest (hyperparamètres par défaut) : une ligne grise par sous-échantillon, point bleu = moyenne."
-#| fig-width: 9
+#| label: fig-comparaison-3-modeles
+#| fig-cap: "Comparaison appariée LASSO (lambda.min) / Ridge (lambda.min) / Random Forest (hyperparamètres par défaut) : une ligne grise par sous-échantillon, point bleu = moyenne."
+#| fig-width: 10
 #| fig-height: 6
 #| echo: false
 
 comparaison <- dplyr::bind_rows(
   lasso_min %>% dplyr::transmute(subset, metric, value, algo = "LASSO"),
+  ridge_min %>% dplyr::transmute(subset, metric, value, algo = "Ridge"),
   rf_long   %>% dplyr::transmute(subset, metric, value, algo = "Random Forest")
-)
+) %>%
+  dplyr::mutate(algo = factor(algo, levels = c("LASSO", "Ridge", "Random Forest")))
 
 comparaison %>%
   dplyr::filter(metric %in% c("accuracy", "kap", "f_meas", "roc_auc")) %>%
@@ -1822,9 +2153,15 @@ comparaison %>%
   facet_wrap(~ metric, scales = "free_y") +
   labs(x = NULL, y = "Score") +
   theme_minimal()
+```
+
+```{r}
+#| label: tbl-comparaison-rf-lasso
+#| echo: false
 
 # Différence RF - LASSO par sous-échantillon, puis moyenne et écart-type
 comparaison %>%
+  dplyr::filter(algo %in% c("LASSO", "Random Forest")) %>%
   tidyr::pivot_wider(names_from = algo, values_from = value) %>%
   dplyr::mutate(diff = `Random Forest` - LASSO) %>%
   dplyr::group_by(metric) %>%
@@ -1835,7 +2172,49 @@ comparaison %>%
   knitr::kable(
     col.names = c("Métrique", "LASSO", "Random Forest", "Diff. moyenne (RF - LASSO)",
                   "Écart-type des diff.", "Nb de tests où RF > LASSO"),
-    caption = "Comparaison appariée sur les 20 sous-échantillons"
+    caption = "Comparaison appariée Random Forest vs LASSO sur les 20 sous-échantillons"
+  )
+```
+
+```{r}
+#| label: tbl-comparaison-ridge-lasso
+#| echo: false
+
+# Différence Ridge - LASSO par sous-échantillon, puis moyenne et écart-type
+comparaison %>%
+  dplyr::filter(algo %in% c("LASSO", "Ridge")) %>%
+  tidyr::pivot_wider(names_from = algo, values_from = value) %>%
+  dplyr::mutate(diff = Ridge - LASSO) %>%
+  dplyr::group_by(metric) %>%
+  dplyr::summarise(LASSO = mean(LASSO), Ridge = mean(Ridge),
+                   diff_moyenne = mean(diff), diff_sd = sd(diff),
+                   ridge_meilleur_n = sum(diff > 0), .groups = "drop") %>%
+  dplyr::mutate(dplyr::across(where(is.numeric), ~ round(.x, 3))) %>%
+  knitr::kable(
+    col.names = c("Métrique", "LASSO", "Ridge", "Diff. moyenne (Ridge - LASSO)",
+                  "Écart-type des diff.", "Nb de tests où Ridge > LASSO"),
+    caption = "Comparaison appariée Ridge vs LASSO sur les 20 sous-échantillons"
+  )
+```
+
+```{r}
+#| label: tbl-comparaison-rf-ridge
+#| echo: false
+
+# Différence RF - Ridge par sous-échantillon, puis moyenne et écart-type
+comparaison %>%
+  dplyr::filter(algo %in% c("Ridge", "Random Forest")) %>%
+  tidyr::pivot_wider(names_from = algo, values_from = value) %>%
+  dplyr::mutate(diff = `Random Forest` - Ridge) %>%
+  dplyr::group_by(metric) %>%
+  dplyr::summarise(Ridge = mean(Ridge), RF = mean(`Random Forest`),
+                   diff_moyenne = mean(diff), diff_sd = sd(diff),
+                   rf_meilleur_n = sum(diff > 0), .groups = "drop") %>%
+  dplyr::mutate(dplyr::across(where(is.numeric), ~ round(.x, 3))) %>%
+  knitr::kable(
+    col.names = c("Métrique", "Ridge", "Random Forest", "Diff. moyenne (RF - Ridge)",
+                  "Écart-type des diff.", "Nb de tests où RF > Ridge"),
+    caption = "Comparaison appariée Random Forest vs Ridge sur les 20 sous-échantillons"
   )
 ```
 
