@@ -564,7 +564,7 @@ Le chevauchement entre sous-échantillons varie selon la classe de `Cover_Type` 
 knitr::kable(overlap_resume, col.names = c("Cover_Type", "Chevauchement moyen", "Max", "% moyen"))
 ```
 
-# 4. Modélisation
+# 4. Méthodes et fonctions de modélisation
 
 ## a. Choix des métriques d'évaluation
 
@@ -797,7 +797,10 @@ kappa_label <- function(k) {
 }
 ```
 
-## b. Modèles de référence (baseline)
+
+# 5. Exécution des modèles et préparation des résultats
+
+## 5.1 Modèles de référence : 100 observations par classe
 
 ### Sous-échantillon de 100
 
@@ -868,7 +871,7 @@ n_test_100 <- nrow(covtype_subset_100_test)
 On prend dans le premier `covtype_subset` 100 lignes par classe pour l'entraînement. Comme pour les 20 sous-échantillons de 2000, le jeu de test conserve la **distribution naturelle** des classes (déséquilibrée), mais sur un petit effectif (`r n_test_100` observations, soit 20 % de la taille du train de 700, tirées de façon stratifiée proportionnelle dans le test du sous-échantillon 1 ; au moins une observation par classe) et les variables topographiques sont standardisées avec la moyenne et l'écart-type du train de 100 uniquement. LASSO, Ridge et Random Forest utilisent **exactement les mêmes** jeux `covtype_subset_100_train` / `covtype_subset_100_test`.
 
 
-#### Régression logistique multinomiale LASSO
+### Régression logistique multinomiale LASSO
 
 ```{r}
 outdir <- "results.objects"
@@ -893,19 +896,7 @@ baseline_lambda_1se_metrics <- dplyr::filter(baseline_metrics, lambda == "lambda
 baseline_metrics
 ```
 
-##### Modèle lambda.min
-
-Le modèle LASSO avec **lambda.min** obtient une accuracy de **`r round(100 * baseline_lambda_min_metrics$accuracy, 2)` %**, ce qui signifie que cette proportion des observations du jeu de test a été correctement classée selon le type de couverture forestière.
-
-La **précision macro-moyennée** est de **`r round(100 * baseline_lambda_min_metrics$precision, 2)` %** : parmi les observations prédites comme appartenant à une classe, cette proportion est en moyenne correctement classée. Le **rappel macro-moyenné** atteint **`r round(100 * baseline_lambda_min_metrics$recall, 2)` %**, ce qui correspond à la proportion moyenne des observations de chaque classe réelle correctement identifiées. Le **F1-score macro-moyenné** de **`r round(100 * baseline_lambda_min_metrics$f_meas, 2)` %** synthétise ces deux mesures.
-
-La **log-loss** multinomiale (**`r round(baseline_lambda_min_metrics$mn_log_loss, 3)`**) ne peut plus être comparée à `log(7)` = `r round(log(7), 3)` : le test a désormais la distribution naturelle des classes, alors que le modèle est entraîné avec des priors uniformes. Une référence plus pertinente est l'entropie de la distribution des classes du test (`r round(-sum(prop.table(table(covtype_subset_100_test$Cover_Type)) * log(prop.table(table(covtype_subset_100_test$Cover_Type)))), 3)`), qui est la log-loss d'un modèle prédisant les fréquences naturelles ; elle est à interpréter avec prudence.
-
-L'**AUC-ROC multiclasses** de **`r round(baseline_lambda_min_metrics$roc_auc, 3)`** renseigne sur la capacité de discrimination entre les différents types de couverture forestière.
-
-Le **Kappa de Cohen** (**`r round(baseline_lambda_min_metrics$kap, 3)`**) correspond, selon la classification de Landis et Koch (1977), à `r kappa_label(baseline_lambda_min_metrics$kap)`.
-
-#### Régression logistique multinomiale Ridge
+### Régression logistique multinomiale Ridge
 
 Le Ridge est ajusté avec `glmnet` (`alpha = 0`), exactement comme le LASSO (même `cv.glmnet`, mêmes folds grâce à la même graine, mêmes jeux train/test). Seule la pénalité change (L2 au lieu de L1) : le Ridge rétrécit tous les coefficients sans jamais les annuler, il ne réalise donc **aucune sélection de variables**. Comme pour le Random Forest, on vérifie que deux ajustements successifs donnent bien le même modèle (même hash, même nombre de hilos, mêmes hyperparamètres, mêmes prédictions). Pour `cv.glmnet`, le « nombre de hilos » correspond au nombre de workers `doParallel` enregistrés (1 en mode séquentiel).
 
@@ -1105,11 +1096,7 @@ stopifnot(
 )
 ```
 
-##### Résultats du Ridge baseline
-
-Le Ridge (`alpha` = 0, `lambda.min` = `r signif(ridge_100_fit$params$lambda.min, 3)`) entraîné sur 100 observations par classe obtient une accuracy de **`r round(100 * ridge_baseline_min_metrics$accuracy, 2)` %**, une précision macro-moyennée de **`r round(100 * ridge_baseline_min_metrics$precision, 2)` %**, un rappel macro-moyenné de **`r round(100 * ridge_baseline_min_metrics$recall, 2)` %** et un F1-score macro-moyenné de **`r round(100 * ridge_baseline_min_metrics$f_meas, 2)` %**. Le Kappa de Cohen (**`r round(ridge_baseline_min_metrics$kap, 3)`**) correspond à `r kappa_label(ridge_baseline_min_metrics$kap)`, la log-loss vaut **`r round(ridge_baseline_min_metrics$mn_log_loss, 3)`** et l'AUC-ROC multiclasses **`r round(ridge_baseline_min_metrics$roc_auc, 3)`**. Comme pour le LASSO, la log-loss est à interpréter avec prudence (entraînement équilibré, test à distribution naturelle). Contrairement au LASSO, le Ridge ne sélectionne aucune variable : il rétrécit tous les coefficients sans jamais les annuler.
-
-#### Random Forest (hyperparamètres par défaut, sans tuning)
+### Random Forest (hyperparamètres par défaut, sans tuning)
 
 Le Random Forest est ajusté **sans aucun tuning** (ni validation croisée, ni grille d'hyperparamètres), aussi bien pour le baseline de 100 que pour les 20 sous-échantillons : `mtry` et `min_n` ne sont pas spécifiés, ce sont donc les valeurs par défaut de `ranger` qui s'appliquent (`mtry` = racine carrée du nombre de prédicteurs, soit 7 ; `min.node.size` = 10 en mode probabilités), avec 500 arbres. Les mêmes fonctions sont utilisées pour le baseline et pour les 20 sous-échantillons.
 
@@ -1285,16 +1272,12 @@ stopifnot(
 )
 ```
 
-##### Résultats du Random Forest baseline
 
-Avec les hyperparamètres par défaut (`mtry` = `r rf_100_fit$params$mtry`, `min_n` = `r rf_100_fit$params$min_n`, 500 arbres), le Random Forest entraîné sur 100 observations par classe obtient une accuracy de **`r round(100 * rf_test_metrics$accuracy, 2)` %**, une précision macro-moyennée de **`r round(100 * rf_test_metrics$precision, 2)` %**, un rappel macro-moyenné de **`r round(100 * rf_test_metrics$recall, 2)` %** et un F1-score macro-moyenné de **`r round(100 * rf_test_metrics$f_meas, 2)` %**. Le Kappa de Cohen (**`r round(rf_test_metrics$kap, 3)`**) correspond à `r kappa_label(rf_test_metrics$kap)`, la log-loss vaut **`r round(rf_test_metrics$mn_log_loss, 3)`** et l'AUC-ROC multiclasses **`r round(rf_test_metrics$roc_auc, 3)`**. Comme pour le LASSO, la log-loss est à interpréter avec prudence (entraînement équilibré, test à distribution naturelle).
-
-
-## c. Test sur les 20 sous-échantillons
+## 5.2 Ajustement et calculs sur les 20 sous-échantillons
 
 ### LASSO
 
-##### Exécution du modèle
+#### Exécution du modèle
 ```{r}
 stop_cluster <- function(cl = NULL) {
   if (!is.null(cl)) {
@@ -1335,7 +1318,7 @@ finally   = stop_cluster(cl)    # tj exectuer peu importe le stop
 
 ```
 
-##### Calcul de prédictions
+#### Calcul des prédictions et métriques
 
 ```{r}
 #| label: calcul-predictions-lasso
@@ -1392,7 +1375,226 @@ lasso_summary_time <- data.frame(
 )
 ```
 
-##### Évaluation ? (`lambda.min`)
+### Ridge
+
+Le Ridge est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`, donc mêmes folds de validation croisée), avec les mêmes fonctions que pour le baseline (`fit_ridge_cached()`, `evaluate_ridge_fit()`). La seule différence avec le LASSO est la pénalité (`alpha = 0`).
+
+#### Exécution du modèle
+
+```{r}
+covtype_ridge_batch <- vector("list", n.test.run)
+cl <- NULL
+
+if (use_parallel) {
+  cl <- parallel::makeCluster(max(1, parallel::detectCores() - 2))
+  doParallel::registerDoParallel(cl)
+}
+
+tryCatch({
+  for (i in seq_len(n.test.run)) {
+    covtype_ridge_batch[[i]] <- fit_ridge_cached(
+      path              = file.path(outdir, sprintf("ridge_fit_%02d.rds", i)),
+      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
+      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
+      chosen_predictors = predictors,
+      seed              = 9 + i,
+      parallel          = use_parallel,
+      notify_label      = paste("Ridge subset", i)
+    )
+  }
+},
+error     = function(e) message("Error dans subset: ", conditionMessage(e)),
+interrupt = function(e) message("Interrompu par user"),
+finally   = stop_cluster(cl)
+)
+```
+
+#### Calcul des prédictions et métriques
+
+```{r}
+#| label: calcul-predictions-ridge
+
+# 1. Vérification : identifiants du sous-échantillon i + même test que le LASSO
+for (i in seq_along(covtype_ridge_batch)) {
+  fit <- covtype_ridge_batch[[i]]
+  stopifnot(
+    identical(fit$train_ids, covtype_subset[[i]]$train$row_id),
+    identical(fit$test_ids,  covtype_subset[[i]]$test$row_id),
+    identical(fit$test_ids,  covtype_lasso_batch[[i]]$test_ids)   # même test que le LASSO
+  )
+}
+
+# 2. Métriques globales : une ligne par sous-échantillon et par lambda
+ridge_metrics <- list()
+for (i in seq_along(covtype_ridge_batch)) {
+  res <- evaluate_ridge_fit(
+    fit         = covtype_ridge_batch[[i]],
+    truth_check = covtype_subset[[i]]$test$Cover_Type,   # test du MÊME sous-échantillon i
+    label       = paste0("subset_", i)
+  )
+  res$subset <- i
+  ridge_metrics[[i]] <- res
+}
+ridge_metrics <- dplyr::bind_rows(ridge_metrics)
+
+# 3. Format long (pour les graphiques avec facet_wrap)
+ridge_long <- tidyr::pivot_longer(
+  ridge_metrics,
+  cols      = -c(subset, model, lambda),
+  names_to  = "metric",
+  values_to = "value"
+)
+ridge_min <- dplyr::filter(ridge_long, lambda == "lambda.min")
+
+# 4. Prédictions : une ligne par observation du test
+pred_all_ridge <- list()
+for (i in seq_along(covtype_ridge_batch)) {
+  fit <- covtype_ridge_batch[[i]]
+  pred_all_ridge[[i]] <- data.frame(
+    subset   = i,
+    observed = fit$true_classes,
+    pred_min = fit$predictions[["lambda.min"]]$class
+  )
+}
+pred_all_ridge <- dplyr::bind_rows(pred_all_ridge)
+
+# 5. Résumé : temps, hilos et lambdas choisis
+ridge_summary <- data.frame(
+  subset     = seq_along(covtype_ridge_batch),
+  train_sec  = sapply(covtype_ridge_batch, function(x) x$training_time),
+  pred_sec   = sapply(covtype_ridge_batch, function(x) x$prediction_time),
+  threads    = sapply(covtype_ridge_batch, function(x) x$threads),
+  lambda_min = sapply(covtype_ridge_batch, function(x) x$params$lambda.min),
+  lambda_1se = sapply(covtype_ridge_batch, function(x) x$params$lambda.1se)
+)
+#ridge_summary
+```
+
+### Random Forest (hyperparamètres par défaut)
+
+Le Random Forest est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO et le Ridge (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`), avec les mêmes fonctions que pour le baseline (`fit_rf_cached()`, `evaluate_rf_fit()`) et sans tuning (hyperparamètres par défaut de `ranger`).
+
+#### Exécution du modèle
+
+```{r}
+n.test.run <- length(covtype_subset)
+covtype_rf_batch <- vector("list", n.test.run)
+
+# ranger parallélise déjà en interne (num.threads) : pas de cluster doParallel ici
+tryCatch({
+  for (i in seq_len(n.test.run)) {
+    covtype_rf_batch[[i]] <- fit_rf_cached(
+      path              = file.path(outdir, sprintf("rf_defaut_fit_%02d.rds", i)),
+      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
+      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
+      chosen_predictors = predictors,
+      seed              = 9 + i,
+      notify_label      = paste("RF subset", i)
+    )
+  }
+},
+error     = function(e) message("Error dans subset: ", conditionMessage(e)),
+interrupt = function(e) message("Interrompu par user")
+)
+```
+
+#### Calcul des prédictions et métriques
+
+```{r}
+#| label: calcul-predictions-rf
+
+# 1. Vérification : les identifiants enregistrés sont bien ceux du sous-échantillon i
+for (i in seq_along(covtype_rf_batch)) {
+  fit <- covtype_rf_batch[[i]]
+  stopifnot(
+    identical(fit$train_ids, covtype_subset[[i]]$train$row_id),
+    identical(fit$test_ids,  covtype_subset[[i]]$test$row_id),
+    identical(fit$test_ids,  covtype_lasso_batch[[i]]$test_ids),   # même test que le LASSO
+    identical(fit$test_ids,  covtype_ridge_batch[[i]]$test_ids)    # même test que le Ridge
+  )
+}
+
+# 2. Métriques globales : une ligne par sous-échantillon
+rf_metrics_batch <- list()
+for (i in seq_along(covtype_rf_batch)) {
+  res <- evaluate_rf_fit(
+    fit         = covtype_rf_batch[[i]],
+    truth_check = covtype_subset[[i]]$test$Cover_Type,   # test du MÊME sous-échantillon i
+    label       = paste0("subset_", i)
+  )
+  res$subset <- i
+  rf_metrics_batch[[i]] <- res
+}
+rf_metrics_batch <- dplyr::bind_rows(rf_metrics_batch)
+
+# 3. Format long (pour les graphiques avec facet_wrap)
+rf_long <- tidyr::pivot_longer(
+  rf_metrics_batch,
+  cols      = -c(subset, model),
+  names_to  = "metric",
+  values_to = "value"
+)
+
+# 4. Prédictions : une ligne par observation du test
+pred_all_rf <- list()
+for (i in seq_along(covtype_rf_batch)) {
+  fit <- covtype_rf_batch[[i]]
+  pred_all_rf[[i]] <- data.frame(
+    subset   = i,
+    observed = fit$true_classes,
+    pred     = fit$predictions$class
+  )
+}
+pred_all_rf <- dplyr::bind_rows(pred_all_rf)
+
+# 5. Résumé : temps et hyperparamètres utilisés
+rf_summary <- data.frame(
+  subset          = seq_along(covtype_rf_batch),
+  train_sec       = sapply(covtype_rf_batch, function(x) x$training_time),
+  pred_sec        = sapply(covtype_rf_batch, function(x) x$prediction_time),
+  mtry            = sapply(covtype_rf_batch, function(x) x$params$mtry),
+  min_n           = sapply(covtype_rf_batch, function(x) x$params$min_n)
+)
+```
+
+
+# 6. Résultats et analyses
+
+## 6.1 Comparaison des modèles de référence (100 par classe)
+
+### LASSO
+
+##### Modèle lambda.min
+
+Le modèle LASSO avec **lambda.min** obtient une accuracy de **`r round(100 * baseline_lambda_min_metrics$accuracy, 2)` %**, ce qui signifie que cette proportion des observations du jeu de test a été correctement classée selon le type de couverture forestière.
+
+La **précision macro-moyennée** est de **`r round(100 * baseline_lambda_min_metrics$precision, 2)` %** : parmi les observations prédites comme appartenant à une classe, cette proportion est en moyenne correctement classée. Le **rappel macro-moyenné** atteint **`r round(100 * baseline_lambda_min_metrics$recall, 2)` %**, ce qui correspond à la proportion moyenne des observations de chaque classe réelle correctement identifiées. Le **F1-score macro-moyenné** de **`r round(100 * baseline_lambda_min_metrics$f_meas, 2)` %** synthétise ces deux mesures.
+
+La **log-loss** multinomiale (**`r round(baseline_lambda_min_metrics$mn_log_loss, 3)`**) ne peut plus être comparée à `log(7)` = `r round(log(7), 3)` : le test a désormais la distribution naturelle des classes, alors que le modèle est entraîné avec des priors uniformes. Une référence plus pertinente est l'entropie de la distribution des classes du test (`r round(-sum(prop.table(table(covtype_subset_100_test$Cover_Type)) * log(prop.table(table(covtype_subset_100_test$Cover_Type)))), 3)`), qui est la log-loss d'un modèle prédisant les fréquences naturelles ; elle est à interpréter avec prudence.
+
+L'**AUC-ROC multiclasses** de **`r round(baseline_lambda_min_metrics$roc_auc, 3)`** renseigne sur la capacité de discrimination entre les différents types de couverture forestière.
+
+Le **Kappa de Cohen** (**`r round(baseline_lambda_min_metrics$kap, 3)`**) correspond, selon la classification de Landis et Koch (1977), à `r kappa_label(baseline_lambda_min_metrics$kap)`.
+
+### Ridge
+
+##### Résultats du Ridge baseline
+
+Le Ridge (`alpha` = 0, `lambda.min` = `r signif(ridge_100_fit$params$lambda.min, 3)`) entraîné sur 100 observations par classe obtient une accuracy de **`r round(100 * ridge_baseline_min_metrics$accuracy, 2)` %**, une précision macro-moyennée de **`r round(100 * ridge_baseline_min_metrics$precision, 2)` %**, un rappel macro-moyenné de **`r round(100 * ridge_baseline_min_metrics$recall, 2)` %** et un F1-score macro-moyenné de **`r round(100 * ridge_baseline_min_metrics$f_meas, 2)` %**. Le Kappa de Cohen (**`r round(ridge_baseline_min_metrics$kap, 3)`**) correspond à `r kappa_label(ridge_baseline_min_metrics$kap)`, la log-loss vaut **`r round(ridge_baseline_min_metrics$mn_log_loss, 3)`** et l'AUC-ROC multiclasses **`r round(ridge_baseline_min_metrics$roc_auc, 3)`**. Comme pour le LASSO, la log-loss est à interpréter avec prudence (entraînement équilibré, test à distribution naturelle). Contrairement au LASSO, le Ridge ne sélectionne aucune variable : il rétrécit tous les coefficients sans jamais les annuler.
+
+### Random Forest
+
+##### Résultats du Random Forest baseline
+
+Avec les hyperparamètres par défaut (`mtry` = `r rf_100_fit$params$mtry`, `min_n` = `r rf_100_fit$params$min_n`, 500 arbres), le Random Forest entraîné sur 100 observations par classe obtient une accuracy de **`r round(100 * rf_test_metrics$accuracy, 2)` %**, une précision macro-moyennée de **`r round(100 * rf_test_metrics$precision, 2)` %**, un rappel macro-moyenné de **`r round(100 * rf_test_metrics$recall, 2)` %** et un F1-score macro-moyenné de **`r round(100 * rf_test_metrics$f_meas, 2)` %**. Le Kappa de Cohen (**`r round(rf_test_metrics$kap, 3)`**) correspond à `r kappa_label(rf_test_metrics$kap)`, la log-loss vaut **`r round(rf_test_metrics$mn_log_loss, 3)`** et l'AUC-ROC multiclasses **`r round(rf_test_metrics$roc_auc, 3)`**. Comme pour le LASSO, la log-loss est à interpréter avec prudence (entraînement équilibré, test à distribution naturelle).
+
+
+
+## 6.2 Analyse des 20 sous-échantillons
+
+### LASSO
+
+#### Évaluation du LASSO (`lambda.min`)
 
 ```{r}
 #| label: tab-preparer-evaluation-lasso
@@ -1846,99 +2048,6 @@ La comparaison avec Ridge et Random Forest devra porter sur **les mêmes 20 coup
 
 ### Ridge
 
-Le Ridge est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`, donc mêmes folds de validation croisée), avec les mêmes fonctions que pour le baseline (`fit_ridge_cached()`, `evaluate_ridge_fit()`). La seule différence avec le LASSO est la pénalité (`alpha = 0`).
-
-##### Exécution du modèle
-
-```{r}
-covtype_ridge_batch <- vector("list", n.test.run)
-cl <- NULL
-
-if (use_parallel) {
-  cl <- parallel::makeCluster(max(1, parallel::detectCores() - 2))
-  doParallel::registerDoParallel(cl)
-}
-
-tryCatch({
-  for (i in seq_len(n.test.run)) {
-    covtype_ridge_batch[[i]] <- fit_ridge_cached(
-      path              = file.path(outdir, sprintf("ridge_fit_%02d.rds", i)),
-      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
-      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
-      chosen_predictors = predictors,
-      seed              = 9 + i,
-      parallel          = use_parallel,
-      notify_label      = paste("Ridge subset", i)
-    )
-  }
-},
-error     = function(e) message("Error dans subset: ", conditionMessage(e)),
-interrupt = function(e) message("Interrompu par user"),
-finally   = stop_cluster(cl)
-)
-```
-
-##### Calcul de prédictions
-
-```{r}
-#| label: calcul-predictions-ridge
-
-# 1. Vérification : identifiants du sous-échantillon i + même test que le LASSO
-for (i in seq_along(covtype_ridge_batch)) {
-  fit <- covtype_ridge_batch[[i]]
-  stopifnot(
-    identical(fit$train_ids, covtype_subset[[i]]$train$row_id),
-    identical(fit$test_ids,  covtype_subset[[i]]$test$row_id),
-    identical(fit$test_ids,  covtype_lasso_batch[[i]]$test_ids)   # même test que le LASSO
-  )
-}
-
-# 2. Métriques globales : une ligne par sous-échantillon et par lambda
-ridge_metrics <- list()
-for (i in seq_along(covtype_ridge_batch)) {
-  res <- evaluate_ridge_fit(
-    fit         = covtype_ridge_batch[[i]],
-    truth_check = covtype_subset[[i]]$test$Cover_Type,   # test du MÊME sous-échantillon i
-    label       = paste0("subset_", i)
-  )
-  res$subset <- i
-  ridge_metrics[[i]] <- res
-}
-ridge_metrics <- dplyr::bind_rows(ridge_metrics)
-
-# 3. Format long (pour les graphiques avec facet_wrap)
-ridge_long <- tidyr::pivot_longer(
-  ridge_metrics,
-  cols      = -c(subset, model, lambda),
-  names_to  = "metric",
-  values_to = "value"
-)
-ridge_min <- dplyr::filter(ridge_long, lambda == "lambda.min")
-
-# 4. Prédictions : une ligne par observation du test
-pred_all_ridge <- list()
-for (i in seq_along(covtype_ridge_batch)) {
-  fit <- covtype_ridge_batch[[i]]
-  pred_all_ridge[[i]] <- data.frame(
-    subset   = i,
-    observed = fit$true_classes,
-    pred_min = fit$predictions[["lambda.min"]]$class
-  )
-}
-pred_all_ridge <- dplyr::bind_rows(pred_all_ridge)
-
-# 5. Résumé : temps, hilos et lambdas choisis
-ridge_summary <- data.frame(
-  subset     = seq_along(covtype_ridge_batch),
-  train_sec  = sapply(covtype_ridge_batch, function(x) x$training_time),
-  pred_sec   = sapply(covtype_ridge_batch, function(x) x$prediction_time),
-  threads    = sapply(covtype_ridge_batch, function(x) x$threads),
-  lambda_min = sapply(covtype_ridge_batch, function(x) x$params$lambda.min),
-  lambda_1se = sapply(covtype_ridge_batch, function(x) x$params$lambda.1se)
-)
-#ridge_summary
-```
-
 ##### Évaluation globale du Ridge (`lambda.min`)
 
 ```{r}
@@ -1962,92 +2071,7 @@ ridge_resume %>%
   )
 ```
 
-### Random Forest (hyperparamètres par défaut)
-
-Le Random Forest est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO et le Ridge (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`), avec les mêmes fonctions que pour le baseline (`fit_rf_cached()`, `evaluate_rf_fit()`) et sans tuning (hyperparamètres par défaut de `ranger`).
-
-##### Exécution du modèle
-
-```{r}
-n.test.run <- length(covtype_subset)
-covtype_rf_batch <- vector("list", n.test.run)
-
-# ranger parallélise déjà en interne (num.threads) : pas de cluster doParallel ici
-tryCatch({
-  for (i in seq_len(n.test.run)) {
-    covtype_rf_batch[[i]] <- fit_rf_cached(
-      path              = file.path(outdir, sprintf("rf_defaut_fit_%02d.rds", i)),
-      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
-      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
-      chosen_predictors = predictors,
-      seed              = 9 + i,
-      notify_label      = paste("RF subset", i)
-    )
-  }
-},
-error     = function(e) message("Error dans subset: ", conditionMessage(e)),
-interrupt = function(e) message("Interrompu par user")
-)
-```
-
-##### Calcul de prédictions
-
-```{r}
-#| label: calcul-predictions-rf
-
-# 1. Vérification : les identifiants enregistrés sont bien ceux du sous-échantillon i
-for (i in seq_along(covtype_rf_batch)) {
-  fit <- covtype_rf_batch[[i]]
-  stopifnot(
-    identical(fit$train_ids, covtype_subset[[i]]$train$row_id),
-    identical(fit$test_ids,  covtype_subset[[i]]$test$row_id),
-    identical(fit$test_ids,  covtype_lasso_batch[[i]]$test_ids),   # même test que le LASSO
-    identical(fit$test_ids,  covtype_ridge_batch[[i]]$test_ids)    # même test que le Ridge
-  )
-}
-
-# 2. Métriques globales : une ligne par sous-échantillon
-rf_metrics_batch <- list()
-for (i in seq_along(covtype_rf_batch)) {
-  res <- evaluate_rf_fit(
-    fit         = covtype_rf_batch[[i]],
-    truth_check = covtype_subset[[i]]$test$Cover_Type,   # test du MÊME sous-échantillon i
-    label       = paste0("subset_", i)
-  )
-  res$subset <- i
-  rf_metrics_batch[[i]] <- res
-}
-rf_metrics_batch <- dplyr::bind_rows(rf_metrics_batch)
-
-# 3. Format long (pour les graphiques avec facet_wrap)
-rf_long <- tidyr::pivot_longer(
-  rf_metrics_batch,
-  cols      = -c(subset, model),
-  names_to  = "metric",
-  values_to = "value"
-)
-
-# 4. Prédictions : une ligne par observation du test
-pred_all_rf <- list()
-for (i in seq_along(covtype_rf_batch)) {
-  fit <- covtype_rf_batch[[i]]
-  pred_all_rf[[i]] <- data.frame(
-    subset   = i,
-    observed = fit$true_classes,
-    pred     = fit$predictions$class
-  )
-}
-pred_all_rf <- dplyr::bind_rows(pred_all_rf)
-
-# 5. Résumé : temps et hyperparamètres utilisés
-rf_summary <- data.frame(
-  subset          = seq_along(covtype_rf_batch),
-  train_sec       = sapply(covtype_rf_batch, function(x) x$training_time),
-  pred_sec        = sapply(covtype_rf_batch, function(x) x$prediction_time),
-  mtry            = sapply(covtype_rf_batch, function(x) x$params$mtry),
-  min_n           = sapply(covtype_rf_batch, function(x) x$params$min_n)
-)
-```
+### Random Forest et comparaison entre algorithmes
 
 ##### Évaluation globale du Random Forest
 
@@ -2219,7 +2243,8 @@ comparaison %>%
 ```
 
 
-##### Références méthodologiques
+
+## Références méthodologiques
 
 Robles-Guerrero, A., Saucedo-Anaya, T., González-Ramírez, E., & De la Rosa-Vargas, J. I. (2019). *Analysis of a multiclass classification problem by Lasso Logistic Regression and Singular Value Decomposition to identify sound patterns in queenless bee colonies*. Computers and Electronics in Agriculture, 159, 69–74. Voir notamment p. 71–72 (AUC par classe et séparation entraînement/test).
 
