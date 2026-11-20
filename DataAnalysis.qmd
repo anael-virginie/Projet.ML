@@ -564,9 +564,9 @@ Le chevauchement entre sous-échantillons varie selon la classe de `Cover_Type` 
 knitr::kable(overlap_resume, col.names = c("Cover_Type", "Chevauchement moyen", "Max", "% moyen"))
 ```
 
-# 4. Méthodes et fonctions de modélisation
+# 4. Modélisation
 
-## a. Choix des métriques d'évaluation
+## 4.1 Choix des métriques
 
 ```{r}
 class_metrics <- c(
@@ -594,7 +594,7 @@ Les jeux d'entraînement sont équilibrés (même effectif par classe). Les jeux
 
 [^1]: Pour les métriques macro (précision, rappel et F1-score), la mesure est calculée classe par classe puis moyennée sans pondération par la fréquence. L'accuracy et le Kappa restent des métriques globales.
 
-## Création des fonctions pour les modèles
+## 4.2 Fonctions de modélisation
 
 ```{r}
 # ---------- Évaluation d'un modèle ----------
@@ -798,9 +798,10 @@ kappa_label <- function(k) {
 ```
 
 
-# 5. Exécution des modèles et préparation des résultats
 
-## 5.1 Modèles de référence : 100 observations par classe
+
+
+### Définition et contrôle des modèles (baseline auxiliaire)
 
 ### Sous-échantillon de 100
 
@@ -1273,9 +1274,10 @@ stopifnot(
 ```
 
 
-## 5.2 Ajustement et calculs sur les 20 sous-échantillons
 
-### LASSO
+## 4.3 Exécution des 20 sous-échantillons
+
+### 4.3.1 LASSO
 
 #### Exécution du modèle
 ```{r}
@@ -1318,7 +1320,74 @@ finally   = stop_cluster(cl)    # tj exectuer peu importe le stop
 
 ```
 
-#### Calcul des prédictions et métriques
+### 4.3.2 Ridge
+
+Le Ridge est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`, donc mêmes folds de validation croisée), avec les mêmes fonctions que pour le baseline (`fit_ridge_cached()`, `evaluate_ridge_fit()`). La seule différence avec le LASSO est la pénalité (`alpha = 0`).
+
+#### Exécution du modèle
+
+```{r}
+covtype_ridge_batch <- vector("list", n.test.run)
+cl <- NULL
+
+if (use_parallel) {
+  cl <- parallel::makeCluster(max(1, parallel::detectCores() - 2))
+  doParallel::registerDoParallel(cl)
+}
+
+tryCatch({
+  for (i in seq_len(n.test.run)) {
+    covtype_ridge_batch[[i]] <- fit_ridge_cached(
+      path              = file.path(outdir, sprintf("ridge_fit_%02d.rds", i)),
+      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
+      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
+      chosen_predictors = predictors,
+      seed              = 9 + i,
+      parallel          = use_parallel,
+      notify_label      = paste("Ridge subset", i)
+    )
+  }
+},
+error     = function(e) message("Error dans subset: ", conditionMessage(e)),
+interrupt = function(e) message("Interrompu par user"),
+finally   = stop_cluster(cl)
+)
+```
+
+### 4.3.3 Random Forest (hyperparamètres par défaut)
+
+Le Random Forest est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO et le Ridge (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`), avec les mêmes fonctions que pour le baseline (`fit_rf_cached()`, `evaluate_rf_fit()`) et sans tuning (hyperparamètres par défaut de `ranger`).
+
+#### Exécution du modèle
+
+```{r}
+n.test.run <- length(covtype_subset)
+covtype_rf_batch <- vector("list", n.test.run)
+
+# ranger parallélise déjà en interne (num.threads) : pas de cluster doParallel ici
+tryCatch({
+  for (i in seq_len(n.test.run)) {
+    covtype_rf_batch[[i]] <- fit_rf_cached(
+      path              = file.path(outdir, sprintf("rf_defaut_fit_%02d.rds", i)),
+      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
+      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
+      chosen_predictors = predictors,
+      seed              = 9 + i,
+      notify_label      = paste("RF subset", i)
+    )
+  }
+},
+error     = function(e) message("Error dans subset: ", conditionMessage(e)),
+interrupt = function(e) message("Interrompu par user")
+)
+```
+
+
+
+### 4.3.4 Calcul des prédictions et métriques
+
+#### LASSO
+
 
 ```{r}
 #| label: calcul-predictions-lasso
@@ -1375,41 +1444,9 @@ lasso_summary_time <- data.frame(
 )
 ```
 
-### Ridge
 
-Le Ridge est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`, donc mêmes folds de validation croisée), avec les mêmes fonctions que pour le baseline (`fit_ridge_cached()`, `evaluate_ridge_fit()`). La seule différence avec le LASSO est la pénalité (`alpha = 0`).
+#### Ridge
 
-#### Exécution du modèle
-
-```{r}
-covtype_ridge_batch <- vector("list", n.test.run)
-cl <- NULL
-
-if (use_parallel) {
-  cl <- parallel::makeCluster(max(1, parallel::detectCores() - 2))
-  doParallel::registerDoParallel(cl)
-}
-
-tryCatch({
-  for (i in seq_len(n.test.run)) {
-    covtype_ridge_batch[[i]] <- fit_ridge_cached(
-      path              = file.path(outdir, sprintf("ridge_fit_%02d.rds", i)),
-      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
-      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
-      chosen_predictors = predictors,
-      seed              = 9 + i,
-      parallel          = use_parallel,
-      notify_label      = paste("Ridge subset", i)
-    )
-  }
-},
-error     = function(e) message("Error dans subset: ", conditionMessage(e)),
-interrupt = function(e) message("Interrompu par user"),
-finally   = stop_cluster(cl)
-)
-```
-
-#### Calcul des prédictions et métriques
 
 ```{r}
 #| label: calcul-predictions-ridge
@@ -1470,35 +1507,9 @@ ridge_summary <- data.frame(
 #ridge_summary
 ```
 
-### Random Forest (hyperparamètres par défaut)
 
-Le Random Forest est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO et le Ridge (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`), avec les mêmes fonctions que pour le baseline (`fit_rf_cached()`, `evaluate_rf_fit()`) et sans tuning (hyperparamètres par défaut de `ranger`).
+#### Random Forest
 
-#### Exécution du modèle
-
-```{r}
-n.test.run <- length(covtype_subset)
-covtype_rf_batch <- vector("list", n.test.run)
-
-# ranger parallélise déjà en interne (num.threads) : pas de cluster doParallel ici
-tryCatch({
-  for (i in seq_len(n.test.run)) {
-    covtype_rf_batch[[i]] <- fit_rf_cached(
-      path              = file.path(outdir, sprintf("rf_defaut_fit_%02d.rds", i)),
-      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
-      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
-      chosen_predictors = predictors,
-      seed              = 9 + i,
-      notify_label      = paste("RF subset", i)
-    )
-  }
-},
-error     = function(e) message("Error dans subset: ", conditionMessage(e)),
-interrupt = function(e) message("Interrompu par user")
-)
-```
-
-#### Calcul des prédictions et métriques
 
 ```{r}
 #| label: calcul-predictions-rf
@@ -1558,41 +1569,13 @@ rf_summary <- data.frame(
 ```
 
 
-# 6. Résultats et analyses
-
-## 6.1 Comparaison des modèles de référence (100 par classe)
-
-### LASSO
-
-##### Modèle lambda.min
-
-Le modèle LASSO avec **lambda.min** obtient une accuracy de **`r round(100 * baseline_lambda_min_metrics$accuracy, 2)` %**, ce qui signifie que cette proportion des observations du jeu de test a été correctement classée selon le type de couverture forestière.
-
-La **précision macro-moyennée** est de **`r round(100 * baseline_lambda_min_metrics$precision, 2)` %** : parmi les observations prédites comme appartenant à une classe, cette proportion est en moyenne correctement classée. Le **rappel macro-moyenné** atteint **`r round(100 * baseline_lambda_min_metrics$recall, 2)` %**, ce qui correspond à la proportion moyenne des observations de chaque classe réelle correctement identifiées. Le **F1-score macro-moyenné** de **`r round(100 * baseline_lambda_min_metrics$f_meas, 2)` %** synthétise ces deux mesures.
-
-La **log-loss** multinomiale (**`r round(baseline_lambda_min_metrics$mn_log_loss, 3)`**) ne peut plus être comparée à `log(7)` = `r round(log(7), 3)` : le test a désormais la distribution naturelle des classes, alors que le modèle est entraîné avec des priors uniformes. Une référence plus pertinente est l'entropie de la distribution des classes du test (`r round(-sum(prop.table(table(covtype_subset_100_test$Cover_Type)) * log(prop.table(table(covtype_subset_100_test$Cover_Type)))), 3)`), qui est la log-loss d'un modèle prédisant les fréquences naturelles ; elle est à interpréter avec prudence.
-
-L'**AUC-ROC multiclasses** de **`r round(baseline_lambda_min_metrics$roc_auc, 3)`** renseigne sur la capacité de discrimination entre les différents types de couverture forestière.
-
-Le **Kappa de Cohen** (**`r round(baseline_lambda_min_metrics$kap, 3)`**) correspond, selon la classification de Landis et Koch (1977), à `r kappa_label(baseline_lambda_min_metrics$kap)`.
-
-### Ridge
-
-##### Résultats du Ridge baseline
-
-Le Ridge (`alpha` = 0, `lambda.min` = `r signif(ridge_100_fit$params$lambda.min, 3)`) entraîné sur 100 observations par classe obtient une accuracy de **`r round(100 * ridge_baseline_min_metrics$accuracy, 2)` %**, une précision macro-moyennée de **`r round(100 * ridge_baseline_min_metrics$precision, 2)` %**, un rappel macro-moyenné de **`r round(100 * ridge_baseline_min_metrics$recall, 2)` %** et un F1-score macro-moyenné de **`r round(100 * ridge_baseline_min_metrics$f_meas, 2)` %**. Le Kappa de Cohen (**`r round(ridge_baseline_min_metrics$kap, 3)`**) correspond à `r kappa_label(ridge_baseline_min_metrics$kap)`, la log-loss vaut **`r round(ridge_baseline_min_metrics$mn_log_loss, 3)`** et l'AUC-ROC multiclasses **`r round(ridge_baseline_min_metrics$roc_auc, 3)`**. Comme pour le LASSO, la log-loss est à interpréter avec prudence (entraînement équilibré, test à distribution naturelle). Contrairement au LASSO, le Ridge ne sélectionne aucune variable : il rétrécit tous les coefficients sans jamais les annuler.
-
-### Random Forest
-
-##### Résultats du Random Forest baseline
-
-Avec les hyperparamètres par défaut (`mtry` = `r rf_100_fit$params$mtry`, `min_n` = `r rf_100_fit$params$min_n`, 500 arbres), le Random Forest entraîné sur 100 observations par classe obtient une accuracy de **`r round(100 * rf_test_metrics$accuracy, 2)` %**, une précision macro-moyennée de **`r round(100 * rf_test_metrics$precision, 2)` %**, un rappel macro-moyenné de **`r round(100 * rf_test_metrics$recall, 2)` %** et un F1-score macro-moyenné de **`r round(100 * rf_test_metrics$f_meas, 2)` %**. Le Kappa de Cohen (**`r round(rf_test_metrics$kap, 3)`**) correspond à `r kappa_label(rf_test_metrics$kap)`, la log-loss vaut **`r round(rf_test_metrics$mn_log_loss, 3)`** et l'AUC-ROC multiclasses **`r round(rf_test_metrics$roc_auc, 3)`**. Comme pour le LASSO, la log-loss est à interpréter avec prudence (entraînement équilibré, test à distribution naturelle).
 
 
+# 5. Analyse des résultats
 
-## 6.2 Analyse des 20 sous-échantillons
+Les analyses ci-dessous portent sur les 20 couples entraînement/test, et sur les trois approches LASSO, Ridge et Random Forest.
 
-### LASSO
+## 5.1 Performances globales des trois modèles
 
 #### Évaluation du LASSO (`lambda.min`)
 
@@ -1704,6 +1687,61 @@ ggplot(perf_globales, aes(x = "LASSO", y = value)) +
   theme_minimal()
 ```
 
+
+### Ridge
+
+##### Évaluation globale du Ridge (`lambda.min`)
+
+```{r}
+#| label: tab-evaluation-ridge
+#| echo: false
+
+ridge_resume <- ridge_min %>%
+  dplyr::group_by(metric) %>%
+  dplyr::summarise(
+    moyenne    = mean(value, na.rm = TRUE),
+    ecart_type = sd(value, na.rm = TRUE),
+    n          = sum(!is.na(value)),
+    .groups    = "drop"
+  )
+
+ridge_resume %>%
+  dplyr::mutate(moyenne = round(moyenne, 3), ecart_type = round(ecart_type, 3)) %>%
+  knitr::kable(
+    col.names = c("Métrique", "Moyenne", "Écart-type", "Tests valides"),
+    caption = "Performances du Ridge (lambda.min) sur les 20 tests"
+  )
+```
+
+
+### Random Forest et comparaison entre algorithmes
+
+##### Évaluation globale du Random Forest
+
+```{r}
+#| label: tab-evaluation-rf
+#| echo: false
+
+rf_resume <- rf_long %>%
+  dplyr::group_by(metric) %>%
+  dplyr::summarise(
+    moyenne    = mean(value, na.rm = TRUE),
+    ecart_type = sd(value, na.rm = TRUE),
+    n          = sum(!is.na(value)),
+    .groups    = "drop"
+  )
+
+rf_resume %>%
+  dplyr::mutate(moyenne = round(moyenne, 3), ecart_type = round(ecart_type, 3)) %>%
+  knitr::kable(
+    col.names = c("Métrique", "Moyenne", "Écart-type", "Tests valides"),
+    caption = "Performances du Random Forest (hyperparamètres par défaut) sur les 20 tests"
+  )
+```
+
+
+## 5.2 Matrices de confusion comparées
+
 ##### Évaluation des performances par classe : rappel, précision et F1-score
 Afin d'évaluer plus précisément les performances de classification du LASSO, nous avons choisi de représenter deux matrices de confusion : l'une fondée sur le rappel (recall), l'autre sur la précision (precision).
 
@@ -1732,6 +1770,7 @@ $$
 $$
 F_1 = 2 \times \frac{\text{Precision} \times \text{Recall}}{\text{Precision} + \text{Recall}}
 $$
+
 
 ###### Matrice de confusion normalisée par classe réelle (rappel / recall) – Quels types de couverture forestière sont correctement identifiés et lesquels sont confondus ?
 
@@ -1791,6 +1830,7 @@ ggplot(cm_mean, aes(x = pred_min, y = observed, fill = moyenne)) +
   labs(x = "Classe prédite", y = "Classe réelle", fill = "Proportion") +
   theme_minimal()
 ```
+
 
 ###### Matrice de confusion normalisée par classe prédite (précision / precision) – Dans quelle mesure les prédictions du LASSO sont-elles fiables pour chaque type de couverture forestière ?
 
@@ -1875,6 +1915,7 @@ ggplot(
   theme_minimal()
 
 ```
+
 ###### Conclusion des matrices
 a comparaison des deux matrices de confusion révèle des différences importantes entre la capacité du LASSO à identifier les observations d'une classe (rappel) et la fiabilité des prédictions attribuées à cette classe (précision).
 
@@ -1887,6 +1928,10 @@ a comparaison des deux matrices de confusion révèle des différences important
 
 L'analyse conjointe du rappel et de la précision montre que les performances du LASSO ne peuvent pas être appréciées uniquement à partir de sa capacité à retrouver les observations d'une classe. Il est également nécessaire d'évaluer la fiabilité des catégories prédites. Le F1-score permet de synthétiser ces deux dimensions et constitue donc un indicateur particulièrement pertinent pour comparer la qualité de classification des sept types de couverture forestière.
  
+
+
+## 5.3 Précision, rappel et F1-score par classe
+
 ##### Sensibilité, précision et F1-score pour chaque couverture
 
 **Question scientifique.** Le LASSO classe-t-il correctement **tous** les types de couverture forestière, ou ses résultats sont-ils surtout dus aux classes 1 et 2, plus fréquentes ?
@@ -1939,6 +1984,67 @@ ggplot(per_class_resume, aes(x = class, y = moyenne, fill = metric)) +
   theme_minimal() +
   theme(legend.position = "bottom")
 ```
+
+
+##### Performances par classe : rappel, précision et F1-score (RF vs Ridge vs LASSO)
+
+```{r}
+#| label: fig-precision-rappel-f1-3-modeles
+#| fig-cap: "Sensibilité, précision et F1-score par classe forestière : Random Forest (hyperparamètres par défaut), Ridge et LASSO (lambda.min), moyennes des 20 tests et écarts-types."
+#| fig-width: 10
+#| fig-height: 11
+#| echo: false
+
+# Même logique one-vs-rest que pour le LASSO, appliquée à n'importe quel data.frame
+# de prédictions (colonnes : subset, observed, <pred_col>)
+per_class_scores <- function(df, pred_col) {
+  dplyr::bind_rows(lapply(levels(df$observed), function(cl) {
+    df %>%
+      dplyr::group_by(subset) %>%
+      dplyr::summarise(
+        class = cl,
+        TP = sum(as.character(.data[[pred_col]]) == cl & as.character(observed) == cl),
+        FP = sum(as.character(.data[[pred_col]]) == cl & as.character(observed) != cl),
+        FN = sum(as.character(.data[[pred_col]]) != cl & as.character(observed) == cl),
+        .groups = "drop"
+      )
+  })) %>%
+    dplyr::mutate(
+      precision = dplyr::if_else(TP + FP > 0, TP / (TP + FP), 0),
+      recall    = dplyr::if_else(TP + FN > 0, TP / (TP + FN), 0),
+      f1        = dplyr::if_else(2 * TP + FP + FN > 0, 2 * TP / (2 * TP + FP + FN), 0)
+    )
+}
+
+per_class_both <- dplyr::bind_rows(
+  per_class_scores(pred_all_rf,    "pred")     %>% dplyr::mutate(algo = "Random Forest"),
+  per_class_scores(pred_all_ridge, "pred_min") %>% dplyr::mutate(algo = "Ridge"),
+  per_class_scores(pred_all,       "pred_min") %>% dplyr::mutate(algo = "LASSO")
+) %>%
+  dplyr::mutate(algo = factor(algo, levels = c("LASSO", "Ridge", "Random Forest")))
+
+per_class_both_resume <- per_class_both %>%
+  tidyr::pivot_longer(c(recall, precision, f1), names_to = "metric", values_to = "value") %>%
+  dplyr::group_by(algo, class, metric) %>%
+  dplyr::summarise(moyenne = mean(value), sd = sd(value), .groups = "drop") %>%
+  dplyr::mutate(metric = factor(metric,
+    levels = c("recall", "precision", "f1"),
+    labels = c("Sensibilité (recall)", "Précision", "F1-score")))
+
+ggplot(per_class_both_resume, aes(x = class, y = moyenne, fill = metric)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  geom_errorbar(aes(ymin = pmax(0, moyenne - sd), ymax = pmin(1, moyenne + sd)),
+                position = position_dodge(width = 0.8), width = 0.15) +
+  facet_wrap(~ algo, ncol = 1) +
+  scale_y_continuous(limits = c(0, 1), expand = expansion(mult = c(0, 0.02))) +
+  labs(x = "Cover_Type", y = "Score moyen (± écart-type)", fill = NULL) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+
+
+## 5.4 Courbes ROC et AUC par classe
 
 ##### Courbes ROC : capacité à distinguer chaque couverture des autres
 
@@ -2038,119 +2144,13 @@ auc_by_class %>%
   )
 ```
 
-##### Synthèse et limites de l'évaluation
 
-Les évaluations précédentes distinguent trois dimensions complémentaires : **l'efficacité globale** (accuracy et Kappa), **la fiabilité de chaque classe** (matrice de confusion, sensibilité, précision et F1-score) et **la discrimination probabiliste** (ROC-AUC). L'accuracy seule ne permet pas d'établir si les sept types de couverture forestière sont correctement identifiés, compte tenu du déséquilibre marqué des classes du jeu de test. L'analyse par classe est donc indispensable pour déterminer les limites pratiques du LASSO dans un inventaire forestier.
 
-Les 20 répétitions permettent d'apprécier la sensibilité des performances aux tirages train/test, mais ces répétitions ne sont pas indépendantes, puisque certaines observations reviennent dans plusieurs sous-échantillons. Les tests conservent une distribution proche de celle du jeu initial, tandis que l'apprentissage est équilibré par classe : ce choix favorise l'exposition du modèle aux classes minoritaires, mais peut modifier ses probabilités prédites. Enfin, les partitions étant aléatoires et non spatiales, elles ne démontrent pas à elles seules que le modèle se généraliserait correctement à des territoires géographiques entièrement nouveaux.
+## 5.5 Stabilité des performances sur 20 répétitions
 
-La comparaison avec Ridge et Random Forest devra porter sur **les mêmes 20 couples entraînement/test** pour permettre une comparaison appariée pertinente des algorithmes. Les résultats des baselines entraînés sur 100 observations par classe, présentés plus haut, ne doivent pas être comparés directement à ceux du LASSO entraîné sur 2 000 observations par classe.
+La dispersion entre les 20 sous-échantillons est représentée dans les résultats par métrique et dans les comparaisons appariées ci-dessous. Les sous-échantillons partagent toutefois certaines observations et ne constituent pas 20 expériences indépendantes.
 
-### Ridge
-
-##### Évaluation globale du Ridge (`lambda.min`)
-
-```{r}
-#| label: tab-evaluation-ridge
-#| echo: false
-
-ridge_resume <- ridge_min %>%
-  dplyr::group_by(metric) %>%
-  dplyr::summarise(
-    moyenne    = mean(value, na.rm = TRUE),
-    ecart_type = sd(value, na.rm = TRUE),
-    n          = sum(!is.na(value)),
-    .groups    = "drop"
-  )
-
-ridge_resume %>%
-  dplyr::mutate(moyenne = round(moyenne, 3), ecart_type = round(ecart_type, 3)) %>%
-  knitr::kable(
-    col.names = c("Métrique", "Moyenne", "Écart-type", "Tests valides"),
-    caption = "Performances du Ridge (lambda.min) sur les 20 tests"
-  )
-```
-
-### Random Forest et comparaison entre algorithmes
-
-##### Évaluation globale du Random Forest
-
-```{r}
-#| label: tab-evaluation-rf
-#| echo: false
-
-rf_resume <- rf_long %>%
-  dplyr::group_by(metric) %>%
-  dplyr::summarise(
-    moyenne    = mean(value, na.rm = TRUE),
-    ecart_type = sd(value, na.rm = TRUE),
-    n          = sum(!is.na(value)),
-    .groups    = "drop"
-  )
-
-rf_resume %>%
-  dplyr::mutate(moyenne = round(moyenne, 3), ecart_type = round(ecart_type, 3)) %>%
-  knitr::kable(
-    col.names = c("Métrique", "Moyenne", "Écart-type", "Tests valides"),
-    caption = "Performances du Random Forest (hyperparamètres par défaut) sur les 20 tests"
-  )
-```
-
-##### Performances par classe : rappel, précision et F1-score (RF vs Ridge vs LASSO)
-
-```{r}
-#| label: fig-precision-rappel-f1-3-modeles
-#| fig-cap: "Sensibilité, précision et F1-score par classe forestière : Random Forest (hyperparamètres par défaut), Ridge et LASSO (lambda.min), moyennes des 20 tests et écarts-types."
-#| fig-width: 10
-#| fig-height: 11
-#| echo: false
-
-# Même logique one-vs-rest que pour le LASSO, appliquée à n'importe quel data.frame
-# de prédictions (colonnes : subset, observed, <pred_col>)
-per_class_scores <- function(df, pred_col) {
-  dplyr::bind_rows(lapply(levels(df$observed), function(cl) {
-    df %>%
-      dplyr::group_by(subset) %>%
-      dplyr::summarise(
-        class = cl,
-        TP = sum(as.character(.data[[pred_col]]) == cl & as.character(observed) == cl),
-        FP = sum(as.character(.data[[pred_col]]) == cl & as.character(observed) != cl),
-        FN = sum(as.character(.data[[pred_col]]) != cl & as.character(observed) == cl),
-        .groups = "drop"
-      )
-  })) %>%
-    dplyr::mutate(
-      precision = dplyr::if_else(TP + FP > 0, TP / (TP + FP), 0),
-      recall    = dplyr::if_else(TP + FN > 0, TP / (TP + FN), 0),
-      f1        = dplyr::if_else(2 * TP + FP + FN > 0, 2 * TP / (2 * TP + FP + FN), 0)
-    )
-}
-
-per_class_both <- dplyr::bind_rows(
-  per_class_scores(pred_all_rf,    "pred")     %>% dplyr::mutate(algo = "Random Forest"),
-  per_class_scores(pred_all_ridge, "pred_min") %>% dplyr::mutate(algo = "Ridge"),
-  per_class_scores(pred_all,       "pred_min") %>% dplyr::mutate(algo = "LASSO")
-) %>%
-  dplyr::mutate(algo = factor(algo, levels = c("LASSO", "Ridge", "Random Forest")))
-
-per_class_both_resume <- per_class_both %>%
-  tidyr::pivot_longer(c(recall, precision, f1), names_to = "metric", values_to = "value") %>%
-  dplyr::group_by(algo, class, metric) %>%
-  dplyr::summarise(moyenne = mean(value), sd = sd(value), .groups = "drop") %>%
-  dplyr::mutate(metric = factor(metric,
-    levels = c("recall", "precision", "f1"),
-    labels = c("Sensibilité (recall)", "Précision", "F1-score")))
-
-ggplot(per_class_both_resume, aes(x = class, y = moyenne, fill = metric)) +
-  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
-  geom_errorbar(aes(ymin = pmax(0, moyenne - sd), ymax = pmin(1, moyenne + sd)),
-                position = position_dodge(width = 0.8), width = 0.15) +
-  facet_wrap(~ algo, ncol = 1) +
-  scale_y_continuous(limits = c(0, 1), expand = expansion(mult = c(0, 0.02))) +
-  labs(x = "Cover_Type", y = "Score moyen (± écart-type)", fill = NULL) +
-  theme_minimal() +
-  theme(legend.position = "bottom")
-```
+## 5.6 Comparaison appariée des modèles
 
 ##### Comparaison appariée LASSO vs Ridge vs Random Forest (mêmes 20 couples entraînement/test)
 
@@ -2244,7 +2244,57 @@ comparaison %>%
 
 
 
-## Références méthodologiques
+
+
+## 5.7 Limites méthodologiques
+
+##### Synthèse et limites de l'évaluation
+
+Les évaluations précédentes distinguent trois dimensions complémentaires : **l'efficacité globale** (accuracy et Kappa), **la fiabilité de chaque classe** (matrice de confusion, sensibilité, précision et F1-score) et **la discrimination probabiliste** (ROC-AUC). L'accuracy seule ne permet pas d'établir si les sept types de couverture forestière sont correctement identifiés, compte tenu du déséquilibre marqué des classes du jeu de test. L'analyse par classe est donc indispensable pour déterminer les limites pratiques du LASSO dans un inventaire forestier.
+
+Les 20 répétitions permettent d'apprécier la sensibilité des performances aux tirages train/test, mais ces répétitions ne sont pas indépendantes, puisque certaines observations reviennent dans plusieurs sous-échantillons. Les tests conservent une distribution proche de celle du jeu initial, tandis que l'apprentissage est équilibré par classe : ce choix favorise l'exposition du modèle aux classes minoritaires, mais peut modifier ses probabilités prédites. Enfin, les partitions étant aléatoires et non spatiales, elles ne démontrent pas à elles seules que le modèle se généraliserait correctement à des territoires géographiques entièrement nouveaux.
+
+La comparaison avec Ridge et Random Forest devra porter sur **les mêmes 20 couples entraînement/test** pour permettre une comparaison appariée pertinente des algorithmes. Les résultats des baselines entraînés sur 100 observations par classe, présentés plus haut, ne doivent pas être comparés directement à ceux du LASSO entraîné sur 2 000 observations par classe.
+
+
+
+# Annexe A. Analyse auxiliaire des modèles de référence
+
+
+## A.1 Modèles de référence (100 par classe)
+
+### LASSO
+
+##### Modèle lambda.min
+
+Le modèle LASSO avec **lambda.min** obtient une accuracy de **`r round(100 * baseline_lambda_min_metrics$accuracy, 2)` %**, ce qui signifie que cette proportion des observations du jeu de test a été correctement classée selon le type de couverture forestière.
+
+La **précision macro-moyennée** est de **`r round(100 * baseline_lambda_min_metrics$precision, 2)` %** : parmi les observations prédites comme appartenant à une classe, cette proportion est en moyenne correctement classée. Le **rappel macro-moyenné** atteint **`r round(100 * baseline_lambda_min_metrics$recall, 2)` %**, ce qui correspond à la proportion moyenne des observations de chaque classe réelle correctement identifiées. Le **F1-score macro-moyenné** de **`r round(100 * baseline_lambda_min_metrics$f_meas, 2)` %** synthétise ces deux mesures.
+
+La **log-loss** multinomiale (**`r round(baseline_lambda_min_metrics$mn_log_loss, 3)`**) ne peut plus être comparée à `log(7)` = `r round(log(7), 3)` : le test a désormais la distribution naturelle des classes, alors que le modèle est entraîné avec des priors uniformes. Une référence plus pertinente est l'entropie de la distribution des classes du test (`r round(-sum(prop.table(table(covtype_subset_100_test$Cover_Type)) * log(prop.table(table(covtype_subset_100_test$Cover_Type)))), 3)`), qui est la log-loss d'un modèle prédisant les fréquences naturelles ; elle est à interpréter avec prudence.
+
+L'**AUC-ROC multiclasses** de **`r round(baseline_lambda_min_metrics$roc_auc, 3)`** renseigne sur la capacité de discrimination entre les différents types de couverture forestière.
+
+Le **Kappa de Cohen** (**`r round(baseline_lambda_min_metrics$kap, 3)`**) correspond, selon la classification de Landis et Koch (1977), à `r kappa_label(baseline_lambda_min_metrics$kap)`.
+
+### Ridge
+
+##### Résultats du Ridge baseline
+
+Le Ridge (`alpha` = 0, `lambda.min` = `r signif(ridge_100_fit$params$lambda.min, 3)`) entraîné sur 100 observations par classe obtient une accuracy de **`r round(100 * ridge_baseline_min_metrics$accuracy, 2)` %**, une précision macro-moyennée de **`r round(100 * ridge_baseline_min_metrics$precision, 2)` %**, un rappel macro-moyenné de **`r round(100 * ridge_baseline_min_metrics$recall, 2)` %** et un F1-score macro-moyenné de **`r round(100 * ridge_baseline_min_metrics$f_meas, 2)` %**. Le Kappa de Cohen (**`r round(ridge_baseline_min_metrics$kap, 3)`**) correspond à `r kappa_label(ridge_baseline_min_metrics$kap)`, la log-loss vaut **`r round(ridge_baseline_min_metrics$mn_log_loss, 3)`** et l'AUC-ROC multiclasses **`r round(ridge_baseline_min_metrics$roc_auc, 3)`**. Comme pour le LASSO, la log-loss est à interpréter avec prudence (entraînement équilibré, test à distribution naturelle). Contrairement au LASSO, le Ridge ne sélectionne aucune variable : il rétrécit tous les coefficients sans jamais les annuler.
+
+### Random Forest
+
+##### Résultats du Random Forest baseline
+
+Avec les hyperparamètres par défaut (`mtry` = `r rf_100_fit$params$mtry`, `min_n` = `r rf_100_fit$params$min_n`, 500 arbres), le Random Forest entraîné sur 100 observations par classe obtient une accuracy de **`r round(100 * rf_test_metrics$accuracy, 2)` %**, une précision macro-moyennée de **`r round(100 * rf_test_metrics$precision, 2)` %**, un rappel macro-moyenné de **`r round(100 * rf_test_metrics$recall, 2)` %** et un F1-score macro-moyenné de **`r round(100 * rf_test_metrics$f_meas, 2)` %**. Le Kappa de Cohen (**`r round(rf_test_metrics$kap, 3)`**) correspond à `r kappa_label(rf_test_metrics$kap)`, la log-loss vaut **`r round(rf_test_metrics$mn_log_loss, 3)`** et l'AUC-ROC multiclasses **`r round(rf_test_metrics$roc_auc, 3)`**. Comme pour le LASSO, la log-loss est à interpréter avec prudence (entraînement équilibré, test à distribution naturelle).
+
+
+
+
+# Références méthodologiques
+
+
 
 Robles-Guerrero, A., Saucedo-Anaya, T., González-Ramírez, E., & De la Rosa-Vargas, J. I. (2019). *Analysis of a multiclass classification problem by Lasso Logistic Regression and Singular Value Decomposition to identify sound patterns in queenless bee colonies*. Computers and Electronics in Agriculture, 159, 69–74. Voir notamment p. 71–72 (AUC par classe et séparation entraînement/test).
 
