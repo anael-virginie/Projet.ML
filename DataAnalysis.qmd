@@ -162,6 +162,46 @@ colnames(covtype) <- c(
 
 # Variable cible = variable qualitative à 7 classes
 covtype[, Cover_Type := factor(Cover_Type)]
+
+# ---------- Dictionnaires de libellés pour les graphiques ----------
+# Les valeurs et les noms internes restent inchangés pour la modélisation.
+# Les étiquettes ne servent qu'à l'affichage.
+cover_names <- c(
+  "1" = "Épicéa/Sapin",
+  "2" = "Pin tordu",
+  "3" = "Pin ponderosa",
+  "4" = "Peuplier/Saule",
+  "5" = "Tremble",
+  "6" = "Douglas",
+  "7" = "Arbres rabougris (Krummholz)"
+)
+cover_labels <- setNames(
+  paste0(names(cover_names), "-", cover_names), names(cover_names)
+)
+# Version compacte destinée aux facettes petites (p. ex. sept ROC par modèle).
+cover_labels_courts <- c(
+  "1" = "1-Épicéa/Sapin", "2" = "2-Pin tordu",
+  "3" = "3-Pin ponderosa", "4" = "4-Peuplier/Saule",
+  "5" = "5-Tremble", "6" = "6-Douglas",
+  "7" = "7-Rabougris"
+)
+
+variable_labels <- c(
+  Elevation = "Élévation", Aspect = "Orientation", Slope = "Pente",
+  Horizontal_Distance_To_Hydrology = "Dist. hydro. horiz.",
+  Vertical_Distance_To_Hydrology = "Dist. hydro. vert.",
+  Horizontal_Distance_To_Roadways = "Dist. routes",
+  Hillshade_9am = "Ombrage 9 h", Hillshade_Noon = "Ombrage midi",
+  Hillshade_3pm = "Ombrage 15 h",
+  Horizontal_Distance_To_Fire_Points = "Dist. points de feu"
+)
+variable_labels <- c(
+  variable_labels,
+  setNames(paste0("Zone ", 1:4), paste0("Wilderness_Area_", 1:4)),
+  setNames(paste0("Sol ", 1:40), paste0("Soil_Type_", 1:40))
+)
+# Les vecteurs nommés sont utilisables dans ggplot2 avec labels = ...
+# et pour les facettes avec labeller = ggplot2::as_labeller(...).
 ```
 
 Les variables sont réparties en quatre groupes :
@@ -201,7 +241,8 @@ covtype_simple[, (soil_cols) := NULL]
 ggplot(covtype_simple, aes(x = Soil_Type, fill = Cover_Type)) +
   geom_bar(position = "fill") +
   coord_flip() +
-  scale_fill_brewer(palette = "Set2") +
+  scale_fill_brewer(palette = "Set2", labels = cover_labels) +
+  scale_x_discrete(labels = variable_labels) +
   labs(y = "Proportion", x = "Type de sol") +
   theme_minimal()
 ```
@@ -209,11 +250,16 @@ ggplot(covtype_simple, aes(x = Soil_Type, fill = Cover_Type)) +
 ### Variable binaire : Wilderness_Area
 
 ```{r}
+# Copie d'affichage : ne modifie pas la réponse utilisée dans les modèles.
+covtype_mosaic <- as.data.frame(covtype)
+covtype_mosaic$Cover_Type <- factor(covtype_mosaic$Cover_Type,
+                                    levels = names(cover_labels),
+                                    labels = unname(cover_labels))
 # Mosaic plot pour chaque Area
-mosaic(~ Cover_Type + Wilderness_Area_1, data = covtype)
-mosaic(~ Wilderness_Area_2 + Cover_Type, data = covtype)
-mosaic(~ Wilderness_Area_3 + Cover_Type, data = covtype)
-mosaic(~ Wilderness_Area_4 + Cover_Type, data = covtype)
+mosaic(~ Cover_Type + Wilderness_Area_1, data = covtype_mosaic)
+mosaic(~ Wilderness_Area_2 + Cover_Type, data = covtype_mosaic)
+mosaic(~ Wilderness_Area_3 + Cover_Type, data = covtype_mosaic)
+mosaic(~ Wilderness_Area_4 + Cover_Type, data = covtype_mosaic)
 ```
 
 ## 2.2 Variables topographiques : distributions et corrélations
@@ -224,7 +270,8 @@ covtype %>%
   tidyr::pivot_longer(cols = everything(), names_to = "Variable", values_to = "Valeur") %>%
   ggplot(aes(x = Valeur)) +
   geom_histogram(bins = 30, fill = "steelblue", color = "white") +
-  facet_wrap(~ Variable, scales = "free") +
+  facet_wrap(~ Variable, scales = "free",
+             labeller = ggplot2::as_labeller(variable_labels)) +
   scale_x_continuous(labels = label_number(big.mark = " ")) +
   theme_minimal() +
   theme(
@@ -265,6 +312,7 @@ PCA_topo_vars <- covtype[, c(topographic_vars_names, "Cover_Type"), with = FALSE
   dplyr::slice_sample(n = 100) %>%
   dplyr::ungroup() %>%
   dplyr::select(-Cover_Type)
+colnames(PCA_topo_vars) <- unname(variable_labels[colnames(PCA_topo_vars)])
 
 # ACP
 resultat_acp <- PCA(PCA_topo_vars, scale.unit = TRUE, graph = FALSE)
@@ -290,7 +338,9 @@ PCA_topo_vars_sup <- covtype[, c(topographic_vars_names, "Cover_Type"), with = F
   dplyr::select(Cover_Type)
 
 p_biplot <- fviz_pca_biplot(resultat_acp,
-                            habillage = PCA_topo_vars_sup$Cover_Type,
+                            habillage = factor(PCA_topo_vars_sup$Cover_Type,
+                                               levels = names(cover_labels),
+                                               labels = unname(cover_labels)),
                             geom.ind = "point",
                             repel = FALSE) +
   ggtitle("")
@@ -330,7 +380,7 @@ importance_axes <- importance_axes / sum(importance_axes)
 
 # Coefficients discriminants des variables topographiques
 coeff <- as.data.frame(fda_modele$scaling[, 1:2])
-coeff$Variable <- rownames(coeff)
+coeff$Variable <- unname(variable_labels[rownames(coeff)])
 colnames(coeff)[1:2] <- c("LD1", "LD2")
 
 # Mise à l'échelle des flèches
@@ -380,8 +430,10 @@ covtype %>%
   ggplot(aes(x = Cover_Type, fill = Cover_Type)) +
   geom_bar() +
   geom_text(stat = "count", aes(label = after_stat(count)), vjust = -0.5, size = 3.5) +
+  scale_x_discrete(labels = cover_labels) +
   theme_minimal() +
-  theme(legend.position = "none") +
+  theme(legend.position = "none",
+        axis.text.x = element_text(angle = 35, hjust = 1)) +
   labs(
     title = "Distribution des classes Cover_Type",
     x = "Cover Type",
@@ -557,7 +609,7 @@ ggplot(
 ) +
   geom_tile() +
   geom_text(aes(label = shared_ids), size = 3) +
-  facet_wrap(~ Cover_Type) +
+  facet_wrap(~ Cover_Type, labeller = ggplot2::as_labeller(cover_labels_courts)) +
   labs(x = NULL, y = NULL, fill = "Shared row_ids") +
   theme_minimal() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
@@ -1937,7 +1989,8 @@ tracer_matrices_cote_a_cote <- function(algo_choisi) {
     facet_wrap(~ normalisation, nrow = 1) +
     scale_fill_gradient(low = "white", high = "steelblue",
                         limits = c(0, 1), na.value = "grey85") +
-    scale_y_discrete(limits = rev) +
+    scale_y_discrete(limits = rev, labels = cover_labels_courts) +
+    scale_x_discrete(labels = cover_labels_courts) +
     coord_equal() +
     labs(x = "Classe prédite", y = "Classe réelle", fill = "Proportion moyenne") +
     theme_minimal() +
@@ -1968,7 +2021,8 @@ La matrice de confusion normalisée (@fig-matrices-lasso, 2) par classe prédite
 * À l'inverse, les classes 5 et 4 présentent les précisions les plus faibles, avec respectivement 10 % et 28 % de prédictions correctes.
 * Les classes 6 et 7 affichent également des précisions relativement faibles, de 33 % et 39 % respectivement.
 
-**Mise en relation.** Pour le LASSO, la classe 5 illustre le contraste entre un rappel élevé et une faible précision : le modèle retrouve une grande proportion des observations de cette classe, mais lui attribue également de nombreuses observations appartenant à d’autres classes. Ce contraste peut être lié au décalage entre l’entraînement équilibré et le test déséquilibré.
+**Mise en relation.** 
+La classe 5 illustre le contraste entre un rappel élevé et une faible précision : le modèle retrouve une grande proportion des observations de cette classe, mais lui attribue également de nombreuses observations appartenant à d’autres classes. Ce contraste peut être lié au décalage entre l’entraînement équilibré et le test déséquilibré.
 
 
 ```{r}
@@ -1995,7 +2049,7 @@ tracer_matrices_cote_a_cote("Ridge")
 
 ### 5.2.3 Random Forest
 
-**Interprétation conjointe des deux matrices.** [À compléter après lecture des résultats : classes bien reconnues, principales confusions, fiabilité des classes prédites et écarts entre rappel et précision.]
+**Interprétation conjointe des deux matrices.** [À compléter après lecture des résultats : classes bien reconnues, principales confusions, fiabilité des classes prédites et écarts entre rappel et précision.] [A COMPLETER ICI ⚠️ VOIR 5.3 ET 5.2.1 POUR STYLE]
 
 ```{r}
 #| label: fig-matrices-rf
@@ -2008,7 +2062,7 @@ tracer_matrices_cote_a_cote("Random Forest")
 
 ### 5.2.4 XGBoost
 
-**Interprétation conjointe des deux matrices.** [À compléter après lecture des résultats : classes bien reconnues, principales confusions, fiabilité des classes prédites et écarts entre rappel et précision.]
+**Interprétation conjointe des deux matrices.** [À compléter après lecture des résultats : classes bien reconnues, principales confusions, fiabilité des classes prédites et écarts entre rappel et précision.] [A COMPLETER ICI ⚠️ VOIR 5.3 ET 5.2.1 POUR STYLE]
 
 ```{r}
 #| label: fig-matrices-xgb
@@ -2021,7 +2075,7 @@ tracer_matrices_cote_a_cote("XGBoost")
 
 ### 5.2.5 Interprétation globale des matrices de confusion
 
-**Comparaison des quatre modèles.** [À compléter après lecture des quatre paires de matrices : identifier les confusions communes, les erreurs propres à certains algorithmes et les principales améliorations entre LASSO, Ridge, Random Forest et XGBoost. Confronter en particulier les classes présentant un rappel élevé mais une faible précision.] 
+**Comparaison des quatre modèles.** [À compléter après lecture des quatre paires de matrices : identifier les confusions communes, les erreurs propres à certains algorithmes et les principales améliorations entre LASSO, Ridge, Random Forest et XGBoost. Confronter en particulier les classes présentant un rappel élevé mais une faible précision.]  [A COMPLETER ICI ⚠️ VOIR 5.3 ET 5.2.1 POUR STYLE]
 
 **Lien avec les performances par classe.** Les matrices précisent *entre quelles classes* surviennent les erreurs ; la section 5.4 synthétise le rappel, la précision et le F1-score par classe pour comparer directement les modèles. Ces métriques ne détaillent pas, à elles seules, les classes d'origine et de destination des confusions.
 
@@ -2029,11 +2083,12 @@ tracer_matrices_cote_a_cote("XGBoost")
 
 ## 5.3 Courbes ROC et AUC par classe (#sec-courbes-roc-auc-title)
 
-Les ROC *one-vs-rest* évaluent la discrimination d'une classe contre les six autres, en faisant varier le seuil de probabilité. L'AUC est calculée sur chaque répétition et chaque classe avant la synthèse. Une AUC proche de 0,5 indique une discrimination proche du hasard ; elle ne mesure pas la calibration des probabilités.
+**Question scientifique.** Dans quelle mesure les quatre algorithmes (LASSO, Ridge, Random Forest et XGBoost) parviennent-ils à distinguer chacune des sept classes de couverture forestière des six autres à partir des probabilités prédites ? Leurs capacités de discrimination, mesurées par les courbes ROC et les AUC, diffèrent-elles selon les classes et les modèles ?
 
-**Question scientifique.** Les probabilités produites par le LASSO permettent-elles de distinguer les observations d'une classe forestière de celles des six autres, au-delà du seul choix de la classe prédite ?
+**Intérêt du graphique.** 
 
-**Intérêt du graphique.** Robles-Guerrero et al. (2019, tableau 3, p. 71) évaluent leurs modèles LASSO *one-vs-all* par l'aire sous la courbe ROC (AUC). Nous utilisons ici des courbes ROC *one-vs-rest* pour chaque type de couverture. Une courbe proche du coin supérieur gauche indique une meilleure séparation ; la diagonale correspond à une discrimination sans information (AUC 0,5). La ROC mesure la **discrimination**, pas la calibration des probabilités : elle ne suffit donc pas à garantir que la probabilité annoncée est fiable.
+* Robles-Guerrero et al. (2019, tableau 3, p. 71) évaluent leurs modèles LASSO *one-vs-all* par l'aire sous la courbe ROC (AUC). Nous utilisons ici des courbes ROC *one-vs-rest* pour chaque type de couverture. Une courbe proche du coin supérieur gauche indique une meilleure séparation ; la diagonale correspond à une discrimination sans information (AUC 0,5). La ROC mesure la **discrimination**, pas la calibration des probabilités : elle ne suffit donc pas à garantir que la probabilité annoncée est fiable.
+* Les ROC *one-vs-rest* évaluent la discrimination d'une classe contre les six autres, en faisant varier le seuil de probabilité. L'AUC est calculée sur chaque répétition et chaque classe avant la synthèse. Une AUC proche de 0,5 indique une discrimination proche du hasard ; elle ne mesure pas la calibration des probabilités.
 
 **Traitement des données.** Les probabilités des sept classes sont extraites du LASSO `lambda.min` sur chaque test. Pour chaque classe, le statut réel est binarisé en « classe considérée » contre « autres classes », puis une courbe ROC est obtenue sur l'ensemble des seuils. Les 20 courbes sont interpolées sur la même grille de faux positifs et leur moyenne est représentée. L'AUC est calculée **par test et par classe** avant d'en donner la moyenne et l'écart-type ; elle n'est pas calculée sur des prédictions fusionnées entre répétitions.
 
@@ -2094,78 +2149,84 @@ auc_4_resume <- dplyr::bind_rows(auc_4_list) %>%
                    auc_sd = sd(auc, na.rm = TRUE), .groups = "drop")
 
 tracer_roc <- function(algo_choisi) {
+
+  auc_labels <- auc_4_resume %>%
+    dplyr::filter(algo == algo_choisi) %>%
+    dplyr::mutate(
+      label = paste0(
+        "AUC = ", sprintf("%.3f", auc_moyenne),
+        "\n± ", sprintf("%.3f", auc_sd)
+      ),
+      x = 0.62,
+      y = 0.18
+    )
+
   ggplot() +
-    geom_line(data = dplyr::filter(roc_4_all, algo == algo_choisi),
-              aes(fpr, tpr, group = interaction(classe, subset)),
-              color = "grey65", alpha = 0.18) +
-    geom_line(data = dplyr::filter(roc_4_resume, algo == algo_choisi),
-              aes(fpr, tpr), color = "steelblue", linewidth = 1) +
-    geom_abline(intercept = 0, slope = 1, linetype = "dashed",
-                color = "firebrick") +
-    facet_wrap(~ classe) + coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
-    labs(x = "Taux de faux positifs (1 - spécificité)",
-         y = "Taux de vrais positifs (sensibilité)",
-         subtitle = algo_choisi,
-         caption = "Gris : 20 tests ; bleu : moyenne ; rouge : hasard.") +
+    geom_line(
+      data = dplyr::filter(roc_4_all, algo == algo_choisi),
+      aes(fpr, tpr, group = interaction(classe, subset)),
+      color = "grey65",
+      alpha = 0.18
+    ) +
+    geom_line(
+      data = dplyr::filter(roc_4_resume, algo == algo_choisi),
+      aes(fpr, tpr),
+      color = "steelblue",
+      linewidth = 1
+    ) +
+    geom_abline(
+      intercept = 0,
+      slope = 1,
+      linetype = "dashed",
+      color = "firebrick"
+    ) +
+    geom_label(
+      data = auc_labels,
+      aes(x = x, y = y, label = label),
+      inherit.aes = FALSE,
+      size = 3,
+      label.size = 0.2
+    ) +
+    facet_wrap(~ classe, labeller = ggplot2::as_labeller(cover_labels_courts)) +
+    coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
+    labs(
+      x = "Taux de faux positifs (1 - spécificité)",
+      y = "Taux de vrais positifs (sensibilité)",
+      subtitle = algo_choisi,
+      caption = "Gris : 20 tests ; bleu : moyenne ; rouge : hasard."
+    ) +
     theme_minimal()
 }
 ```
 
-### 5.3.1 LASSO
+La @fig-roc-4-modeles-grille nous réveles d'informations:
 
+* **LASSO.** Le modèle LASSO présente une bonne capacité de discrimination pour les classes 3, 4, 5, 6 et 7, avec des AUC supérieures à 0,9. Les classes 4 et 6 se distinguent particulièrement, avec des AUC respectives de 0,996 et 0,985. En revanche, les classes 1 et 2 présentent des performances plus faibles (AUC de 0,831 et 0,796). Ces valeurs demeurent néanmoins nettement supérieures à 0,5, ce qui indique une capacité de discrimination supérieure au hasard.
+* **Ridge.** Le modèle Ridge présente des performances globalement inférieures à celles du LASSO. Les classes 3, 4, 6 et 7 conservent des AUC supérieures à 0,9, tandis que celle de la classe 5 diminue à 0,870, contre 0,927 pour le LASSO. Les classes 1 et 2 affichent également des résultats plus faibles, avec des AUC respectives de 0,780 et 0,740. Le Ridge conserve donc une capacité de discrimination satisfaisante, mais reste moins performant que le LASSO pour chacune des sept classes.
+* **Random Forest.** Le Random Forest présente les meilleures performances de discrimination parmi les quatre algorithmes. Les classes 3, 4, 5, 6 et 7 atteignent des AUC supérieures à 0,98, la classe 4 obtenant une AUC de 0,999. Les classes 1 et 2, bien que relativement plus difficiles à distinguer, atteignent respectivement 0,882 et 0,860. Le modèle présente également des écarts-types très faibles entre les 20 répétitions (inférieurs ou égaux à 0,003), ce qui indique une grande stabilité des AUC observées.
+* **XGBoost.** Le modèle XGBoost présente des performances proches de celles du Random Forest, notamment pour les classes 3, 4, 6 et 7, dont les AUC sont supérieures ou égales à 0,98. Toutefois, ses résultats sont légèrement inférieurs pour plusieurs classes, particulièrement la classe 2 (0,831 contre 0,860 pour le Random Forest) et la classe 5 (0,969 contre 0,984). Les écarts-types demeurent très faibles, même si la classe 2 présente une variabilité légèrement plus élevée (0,004).
 
+**Interprétation globale.**
+Les quatre algorithmes présentent une capacité de discrimination supérieure au hasard pour l'ensemble des classes forestières. Une tendance commune apparaît : les classes 3, 4, 6 et 7 sont particulièrement bien discriminées, tandis que les classes 1 et 2 restent les plus difficiles à distinguer.
+
+Ces différences pourraient notamment s'expliquer par le déséquilibre des effectifs entre les classes du jeu de données initial. En effet, bien que l'entraînement repose sur 2 000 observations par classe, cet effectif ne représente que 0,94 % des observations disponibles pour la classe 1 et 0,71 % pour la classe 2. À l'inverse, les classes minoritaires sont proportionnellement beaucoup plus représentées dans les échantillons d'entraînement. C'est notamment le cas de la classe 4, la moins représentée dans le jeu de données initial, pour laquelle les 2 000 observations correspondent à environ 72,9 % de son effectif total.
+
+Par ailleurs, les jeux de test conservent une distribution proche de celle du jeu initial, avec un nombre nettement plus important d'observations appartenant aux classes 1 et 2. Il est donc possible que l'échantillonnage équilibré utilisé pour l'entraînement ne permette pas de représenter toute l'hétérogénéité environnementale de ces classes majoritaires, contrairement aux classes minoritaires pour lesquelles une proportion plus importante des observations disponibles est mobilisée. Cette hypothèse pourrait contribuer à expliquer les différences de discrimination observées, sans toutefois permettre d'établir un lien de causalité direct.
+
+Enfin, le Random Forest présente globalement les meilleures performances de discrimination, avec les AUC les plus élevées ou équivalentes pour l'ensemble des classes forestières.
 
 ```{r}
-#| label: fig-roc-lasso-par-classe
-#| fig-cap: "Courbes ROC one-vs-rest : LASSO, 20 tests et courbe moyenne par classe."
-#| fig-width: 10
-#| fig-height: 7
+#| label: fig-roc-4-modeles-grille
+#| fig-cap: "Courbes ROC one-vs-rest : LASSO, Ridge, Random Forest et XGBoost."
+#| layout-ncol: 2
+#| fig-width: 7
+#| fig-height: 6
 #| echo: false
+#| warnings: false
+
 tracer_roc("LASSO")
-```
-
-### 5.3.2 Ridge
-
-**Question scientifique.** Dans quelle mesure les probabilités du modèle distinguent-elles chaque classe des six autres ?
-
-**Analyse des résultats.** À compléter : identifier les classes ayant les meilleures et les moins bonnes AUC, et commenter les différences de forme des courbes.
-
-```{r}
-#| label: fig-roc-ridge-par-classe
-#| fig-cap: "Courbes ROC one-vs-rest : Ridge, 20 tests et courbe moyenne par classe."
-#| fig-width: 10
-#| fig-height: 7
-#| echo: false
 tracer_roc("Ridge")
-```
-
-### 5.3.3 Random Forest
-
-**Question scientifique.** Dans quelle mesure les probabilités du modèle distinguent-elles chaque classe des six autres ?
-
-**Analyse des résultats.** À compléter : identifier les classes ayant les meilleures et les moins bonnes AUC, et commenter les différences de forme des courbes.
-
-```{r}
-#| label: fig-roc-rf-par-classe
-#| fig-cap: "Courbes ROC one-vs-rest : Random Forest, 20 tests et courbe moyenne par classe."
-#| fig-width: 10
-#| fig-height: 7
-#| echo: false
 tracer_roc("Random Forest")
-```
-
-### 5.3.4 XGBoost
-
-**Question scientifique.** Dans quelle mesure les probabilités du modèle distinguent-elles chaque classe des six autres ?
-
-**Analyse des résultats.** À compléter : identifier les classes ayant les meilleures et les moins bonnes AUC, et commenter les différences de forme des courbes.
-
-```{r}
-#| label: fig-roc-xgb-par-classe
-#| fig-cap: "Courbes ROC one-vs-rest : XGBoost, 20 tests et courbe moyenne par classe."
-#| fig-width: 10
-#| fig-height: 7
-#| echo: false
 tracer_roc("XGBoost")
 ```
 
@@ -2173,7 +2234,7 @@ tracer_roc("XGBoost")
 
 Le graphique suivant **synthétise les analyses séparées des matrices de confusion** (@sec-matrices-confusions-title). Le rappel correspond à leur normalisation par classe réelle, la précision à leur normalisation par classe prédite, et le F1-score combine ces deux indicateurs. Les scores sont calculés pour chacune des 20 répétitions avant d'être moyennés, sans fusionner les observations des tests.
 
-**Analyse comparative.** À compléter après les interprétations individuelles : préciser les classes sur lesquelles les modèles se distinguent, en renvoyant aux matrices correspondantes plutôt que de reproduire leurs commentaires.
+**Analyse comparative.** [A COMPLETER ICI ⚠️ VOIR 5.3 POUR STYLE] préciser les classes sur lesquelles les modèles se distinguent, en renvoyant aux matrices correspondantes plutôt que de reproduire leurs commentaires.
 
 ```{r}
 #| label: fig-precision-rappel-f1-4-modeles
@@ -2215,6 +2276,7 @@ ggplot(per_class_4_resume, aes(x = class, y = moyenne, fill = metric)) +
                     ymax = pmin(1, moyenne + sd)),
                 position = position_dodge(width = 0.8), width = 0.15) +
   facet_wrap(~ algo, ncol = 1) +
+  scale_x_discrete(labels = cover_labels_courts) +
   coord_cartesian(ylim = c(0, 1)) +
   labs(x = "Cover_Type", y = "Score moyen (± écart-type)", fill = NULL) +
   theme_minimal() + theme(legend.position = "bottom")
@@ -2225,6 +2287,10 @@ ggplot(per_class_4_resume, aes(x = class, y = moyenne, fill = metric)) +
 **Question scientifique.** Quel algorithme présente les meilleures performances **en moyenne sur les 20 répétitions, toutes classes confondues** ?
 
 **Méthode.** Pour la précision, le rappel et le F1-score, la moyenne *macro* accorde le même poids aux sept classes, contrairement à l'accuracy. Chaque métrique est d'abord calculée sur chaque répétition, puis moyennée par modèle. Une valeur élevée est favorable, sauf pour la log-loss, pour laquelle une faible valeur est préférable. Les axes des panneaux ne doivent pas être utilisés pour comparer directement des métriques différentes.
+
+**Interprétation et sélection.**
+[A COMPLETER ICI ⚠️ VOIR 5.3 POUR STYLE]
+Le modèle retenu doit être justifié en privilégiant explicitement une métrique principale (par exemple le F1 macro si les sept classes comptent autant), puis en vérifiant les autres métriques, la stabilité (@sec-stabilite-performances-title), les confusions (@sec-matrices-confusions-title) et les ROC (@sec-courbes-roc-auc-title). Il n'existe pas de vainqueur universel sans choix préalable du critère. Les performances du modèle retenu sont descriptives et dépendent du protocole d'échantillonnage.
 
 ```{r}
 #| label: fig-comparaison-moyennes-quatre-modeles
@@ -2254,14 +2320,18 @@ resume_global_4 %>%
         legend.position = "none")
 ```
 
-**Interprétation et sélection.**
-Le modèle retenu doit être justifié en privilégiant explicitement une métrique principale (par exemple le F1 macro si les sept classes comptent autant), puis en vérifiant les autres métriques, la stabilité (@sec-stabilite-performances-title), les confusions (@sec-matrices-confusions-title) et les ROC (@sec-courbes-roc-auc-title). Il n'existe pas de vainqueur universel sans choix préalable du critère. Les performances du modèle retenu sont descriptives et dépendent du protocole d'échantillonnage.
+# 6. conclusion méthodologiques
 
-## 5.6 Limites méthodologiques
+Méthodlogiquement ... [A COMPLETER ICI ⚠️ VOIR 5.3 POUR STYLE]
 
-Les 20 répétitions partagent certaines observations : leur dispersion est descriptive et les scores ne doivent pas être traités comme 20 observations indépendantes pour construire un test naïf. Les jeux d'entraînement sont équilibrés entre classes, contrairement aux jeux de test, ce qui peut affecter la précision par classe et la calibration des probabilités. Les partitions sont aléatoires et non spatiales : l'extrapolation à de nouvelles zones géographiques reste à vérifier.
+Les 20 répétitions partagent certaines observations : leur dispersion est descriptive et les scores ne doivent pas être traités comme 20 observations indépendantes pour construire un test naïf. Les jeux d'entraînement sont équilibrés entre classes, contrairement aux jeux de test, ce qui peut affecter la précision par classe et la calibration des probabilités.
 
 La sélection de `lambda.min` est effectuée par validation croisée sur les données d'entraînement pour LASSO et Ridge, alors que Random Forest et XGBoost utilisent des configurations fixes sans recherche systématique. La comparaison porte donc sur les **procédures étudiées**, et non sur les meilleurs hyperparamètres possibles de chaque famille. Les tests baseline de 100 observations par classe sont distincts du protocole principal.
+
+# 7. Conclusion Écologique 
+
+
+
 
 # Annexe A. Analyse auxiliaire des modèles de référence
 
@@ -2298,8 +2368,6 @@ Avec les hyperparamètres par défaut (`mtry` = `r rf_100_fit$params$mtry`, `min
 
 
 # Références méthodologiques
-
-
 
 Robles-Guerrero, A., Saucedo-Anaya, T., González-Ramírez, E., & De la Rosa-Vargas, J. I. (2019). *Analysis of a multiclass classification problem by Lasso Logistic Regression and Singular Value Decomposition to identify sound patterns in queenless bee colonies*. Computers and Electronics in Agriculture, 159, 69–74. Voir notamment p. 71–72 (AUC par classe et séparation entraînement/test).
 
