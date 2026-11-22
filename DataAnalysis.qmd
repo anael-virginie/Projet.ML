@@ -218,6 +218,151 @@ La question est de proposer des algorithmes d'apprentissage automatique pour pr�
 # 2. Comprendre les données
 
 ## 2.0 Définition Écologique
+## Fiches des couvertures forestières
+
+Retrouvez ci-dessous les fiches synthétiques des types de couverture forestière analysés. Choisissez un type pour consulter ses images et compléter sa description.
+
+```{=html}
+<style>
+  .cov-gallery {border:1px solid #ddd;border-radius:8px;padding:1rem;margin:1rem 0;}
+  .cov-gallery select {max-width:100%;padding:.45rem;margin:.65rem 0 1rem;font-size:1rem;}
+  .cov-fiche {display:none;}
+  .cov-fiche.is-active {display:block;}
+  .cov-content {display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:1.5rem;align-items:start;}
+  .cov-carousel {width:100%;min-width:0;}
+  .cov-slide {display:none;}
+  .cov-slide.is-active {display:block;}
+  .cov-slide img {display:block;width:100%;height:245px;object-fit:contain;border-radius:6px;background:rgba(127,127,127,.07);}
+  .cov-photo-placeholder {height:245px;border:1px dashed #aaa;border-radius:6px;display:flex;align-items:center;justify-content:center;text-align:center;color:#777;padding:1rem;}
+  .cov-credit {font-size:.75rem;color:#666;margin:.4rem 0;line-height:1.35;}
+  .cov-controls {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:.45rem;}
+  .cov-controls button {border:1px solid #aaa;background:transparent;border-radius:5px;padding:.3rem .7rem;cursor:pointer;}
+  .cov-controls button:disabled {opacity:.5;cursor:default;}
+  .cov-counter {font-size:.85rem;font-variant-numeric:tabular-nums;}
+  .cov-description h3 {margin:0 0 .5rem;font-size:1.1rem;}
+  .cov-description p {font-size:.9rem;line-height:1.5;}
+  @media (max-width:700px) {.cov-content {grid-template-columns:1fr;} .cov-slide img,.cov-photo-placeholder{height:230px;}}
+</style>
+
+<div class="cov-gallery" id="covertype-fiches">
+<label for="cov-selection"><strong>Choisissez un type de couverture forestière :</strong></label>
+<select id="cov-selection">
+  <option value="">-- Sélectionner --</option>
+  <option value="cov-1">1 - Épicéa / Sapin (Spruce/Fir)</option>
+  <option value="cov-2">2 - Pin tordu (Lodgepole Pine)</option>
+  <option value="cov-3">3 - Pin ponderosa (Ponderosa Pine)</option>
+  <option value="cov-4">4 - Peuplier / Saule (Cottonwood/Willow)</option>
+  <option value="cov-5">5 - Tremble (Aspen)</option>
+  <option value="cov-6">6 - Douglas (Douglas-fir)</option>
+  <option value="cov-7">7 - Krummholz</option>
+</select>
+
+<div class="cov-fiche" id="cov-1"><div class="cov-content">
+  <div class="cov-carousel">
+    <div class="cov-slide is-active">
+      <img data-src="https://upload.wikimedia.org/wikipedia/commons/3/35/Subalpine_zone_on_the_Wilcox_Pass.jpg" alt="Paysage de forêt subalpine" loading="lazy">
+      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Subalpine_zone_on_the_Wilcox_Pass.jpg" target="_blank" rel="noopener">Source et crédits de la photographie</a></p>
+    </div>
+    <div class="cov-slide">
+      <img data-src="https://commons.wikimedia.org/wiki/Special:Redirect/file/Sitka_01.JPG" alt="Épicéa de Sitka" loading="lazy">
+      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Sitka_01.JPG" target="_blank" rel="noopener">Source et crédits de la photographie</a></p>
+    </div>
+    <div class="cov-slide">
+      <img data-src="https://commons.wikimedia.org/wiki/Special:Redirect/file/Picea_sitchensis_distribution_map.png" alt="Carte de répartition de l'épicéa de Sitka" loading="lazy">
+      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Picea_sitchensis_distribution_map.png" target="_blank" rel="noopener">Source et crédits de la carte</a></p>
+    </div>
+    <div class="cov-controls"><button type="button" class="cov-prev" aria-label="Image précédente">❮</button><span class="cov-counter">1 / 3</span><button type="button" class="cov-next" aria-label="Image suivante">❯</button></div>
+  </div>
+  <div class="cov-description"><h3>1 - Épicéa / Sapin <em>(Spruce/Fir)</em></h3><p>[Description à compléter]</p></div>
+</div></div>
+
+<div class="cov-fiche" id="cov-2"><div class="cov-content">
+  <div class="cov-carousel">
+    <div class="cov-slide is-active">
+      <img data-src="https://upload.wikimedia.org/wikipedia/commons/6/6e/Lodgepole_pine_Yellowstone_1998_near_firehole.jpg" alt="Pins tordus à Yellowstone" loading="lazy">
+      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Lodgepole_pine_Yellowstone_1998_near_firehole.jpg" target="_blank" rel="noopener">Source et crédits de la photographie</a></p>
+    </div>
+    <div class="cov-slide">
+      <img data-src="https://upload.wikimedia.org/wikipedia/commons/7/7b/Pinus_contorta_8160.jpg" alt="Pin tordu (Pinus contorta)" loading="lazy">
+      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Pinus_contorta_8160.jpg" target="_blank" rel="noopener">Source et crédits de la photographie</a></p>
+    </div>
+    <div class="cov-slide">
+      <img data-src="https://upload.wikimedia.org/wikipedia/commons/f/f3/Pinus_contorta_subspecies_range_map_2.png" alt="Carte de répartition du pin tordu" loading="lazy">
+      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Pinus_contorta_subspecies_range_map_2.png" target="_blank" rel="noopener">Source et crédits de la carte</a></p>
+    </div>
+    <div class="cov-controls"><button type="button" class="cov-prev" aria-label="Image précédente">❮</button><span class="cov-counter">1 / 3</span><button type="button" class="cov-next" aria-label="Image suivante">❯</button></div>
+  </div>
+  <div class="cov-description"><h3>2 - Pin tordu <em>(Lodgepole Pine)</em></h3><p>[Description à compléter]</p></div>
+</div></div>
+
+<div class="cov-fiche" id="cov-3"><div class="cov-content">
+  <div class="cov-carousel">
+    <div class="cov-slide is-active">
+      <img data-src="https://commons.wikimedia.org/wiki/Special:Redirect/file/Ponderosa_pine_bark_(68450).jpg" alt="Écorce du pin ponderosa" loading="lazy">
+      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Ponderosa_pine_bark_(68450).jpg" target="_blank" rel="noopener">Source et crédits de la photographie</a></p>
+    </div>
+    <div class="cov-slide">
+      <img data-src="https://commons.wikimedia.org/wiki/Special:Redirect/file/Pinus_ponderosa_15932.JPG" alt="Pin ponderosa" loading="lazy">
+      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Pinus_ponderosa_15932.JPG" target="_blank" rel="noopener">Source et crédits de la photographie</a></p>
+    </div>
+    <div class="cov-slide">
+      <img data-src="https://commons.wikimedia.org/wiki/Special:Redirect/file/Pinus_ponderosa_subspecies_range_map_1.gif" alt="Carte de répartition du pin ponderosa" loading="lazy">
+      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Pinus_ponderosa_subspecies_range_map_1.gif" target="_blank" rel="noopener">Source et crédits de la carte</a></p>
+    </div>
+    <div class="cov-controls"><button type="button" class="cov-prev" aria-label="Image précédente">❮</button><span class="cov-counter">1 / 3</span><button type="button" class="cov-next" aria-label="Image suivante">❯</button></div>
+  </div>
+  <div class="cov-description"><h3>3 - Pin ponderosa <em>(Ponderosa Pine)</em></h3><p>[Description à compléter]</p></div>
+</div></div>
+
+<div class="cov-fiche" id="cov-4"><div class="cov-content"><div class="cov-carousel"><div class="cov-photo-placeholder">Photographie à ajouter</div></div><div class="cov-description"><h3>4 - Peuplier / Saule <em>(Cottonwood/Willow)</em></h3><p>[Description à compléter]</p></div></div></div>
+<div class="cov-fiche" id="cov-5"><div class="cov-content"><div class="cov-carousel"><div class="cov-photo-placeholder">Photographie à ajouter</div></div><div class="cov-description"><h3>5 - Tremble <em>(Aspen)</em></h3><p>[Description à compléter]</p></div></div></div>
+<div class="cov-fiche" id="cov-6"><div class="cov-content"><div class="cov-carousel"><div class="cov-photo-placeholder">Photographie à ajouter</div></div><div class="cov-description"><h3>6 - Douglas <em>(Douglas-fir)</em></h3><p>[Description à compléter]</p></div></div></div>
+<div class="cov-fiche" id="cov-7"><div class="cov-content"><div class="cov-carousel"><div class="cov-photo-placeholder">Photographie à ajouter</div></div><div class="cov-description"><h3>7 - Krummholz</h3><p>[Description à compléter]</p></div></div></div>
+
+</div>
+<script>
+(function () {
+  const root = document.getElementById('covertype-fiches');
+  if (!root || root.dataset.ready === 'true') return;
+  root.dataset.ready = 'true';
+  const select = root.querySelector('#cov-selection');
+  const fiches = Array.from(root.querySelectorAll('.cov-fiche'));
+
+  function showImage(slider, index) {
+    const slides = Array.from(slider.querySelectorAll('.cov-slide'));
+    if (!slides.length) return;
+    const i = (index + slides.length) % slides.length;
+    slides.forEach((slide, k) => {
+      slide.classList.toggle('is-active', k === i);
+      if (k === i) {
+        const img = slide.querySelector('img[data-src]');
+        if (img && !img.getAttribute('src')) img.setAttribute('src', img.dataset.src);
+      }
+    });
+    slider.dataset.index = String(i);
+    const counter = slider.querySelector('.cov-counter');
+    if (counter) counter.textContent = `${i + 1} / ${slides.length}`;
+  }
+
+  root.querySelectorAll('.cov-carousel').forEach(slider => {
+    const slides = slider.querySelectorAll('.cov-slide');
+    if (!slides.length) return;
+    slider.querySelector('.cov-prev')?.addEventListener('click', () => showImage(slider, Number(slider.dataset.index || 0) - 1));
+    slider.querySelector('.cov-next')?.addEventListener('click', () => showImage(slider, Number(slider.dataset.index || 0) + 1));
+  });
+
+  select.addEventListener('change', () => {
+    fiches.forEach(fiche => fiche.classList.toggle('is-active', fiche.id === select.value));
+    const active = fiches.find(fiche => fiche.id === select.value);
+    if (active) {
+      const carousel = active.querySelector('.cov-carousel');
+      if (carousel) showImage(carousel, Number(carousel.dataset.index || 0));
+    }
+  });
+})();
+</script>
+```
+
 
 
 ## 2.1 Analyse exploratoire
@@ -2098,6 +2243,8 @@ tracer_matrices_cote_a_cote("XGBoost")
 ```{r}
 #| label: preparer-roc-quatre-modeles
 #| echo: false
+#| cache: false
+#| cache-lazy: false
 
 extraire_proba <- function(fit, algo) {
   p <- if (algo %in% c("LASSO", "Ridge"))
