@@ -32,7 +32,7 @@ editor:
 
 # 0. Importation et préparation des données
 
-## Chargement des packages
+## 0.1 Chargement des packages
 
 ```{r}
 #| message: false
@@ -45,6 +45,7 @@ library(ranger)
 library(rpart)
 library(yardstick)
 library(tidymodels)
+library(xgboost)
 
 # Parallélisation
 library(doParallel)
@@ -111,14 +112,14 @@ compute_or_load <- function(object_name,
 }
 ```
 
-## Documentation du jeu de données
+## 0.2 Documentation du jeu de données
 
 ```{r}
 info_lines <- readLines("data/covtype.info")
 #head(info_lines, 30)
 ```
 
-## Importation des données
+## 0.3 Importation et nomenclature des variables
 
 ```{r}
 covtype <- fread("data/covtype.data.gz", header = FALSE)
@@ -128,7 +129,7 @@ dim(covtype)
 # View(covtype)
 ```
 
-### Nom des variables
+#### Nom des variables
 
 Le jeu de données contient `r format(nrow(covtype), big.mark = " ")` observations et `r ncol(covtype)` variables.
 
@@ -176,7 +177,7 @@ La question est de proposer des algorithmes d'apprentissage automatique pour pr�
 
 # 2. Comprendre les données
 
-## a. Analyse exploratoire
+## 2.1 Analyse exploratoire
 
 ### Variable binaire : soil_vars
 
@@ -215,7 +216,7 @@ mosaic(~ Wilderness_Area_3 + Cover_Type, data = covtype)
 mosaic(~ Wilderness_Area_4 + Cover_Type, data = covtype)
 ```
 
-### Variables topographiques : topographic_vars
+## 2.2 Variables topographiques : distributions et corrélations
 
 ```{r}
 covtype %>%
@@ -247,6 +248,8 @@ print(topo.flt_recap)
 topo_cor <- cor(covtype[, topographic_vars, with = FALSE], method = "spearman")
 #corrplot::corrplot(topo_cor)
 ```
+
+## 2.3 Analyses multivariées : ACP et AFD
 
 ```{r}
 #| label: fig-PCA-varplot
@@ -368,7 +371,7 @@ p_fda <- ggplot() +
 p_fda
 ```
 
-### Variable à expliquer : Cover_Type
+## 2.4 Distribution de la variable cible `Cover_Type`
 
 Il s'agit d'une variable qualitative à `r nlevels(covtype$Cover_Type)` classes fortement déséquilibrée. Les catégories 1 et 2 concentrent la grande majorité des effectifs (`r format(max(table(covtype$Cover_Type)), big.mark = " ")` et `r format(sort(table(covtype$Cover_Type), decreasing = TRUE)[2], big.mark = " ")` observations respectivement), à l'opposé de la classe `r names(which.min(table(covtype$Cover_Type)))` qui ne compte que `r format(min(table(covtype$Cover_Type)), big.mark = " ")` échantillons.
 
@@ -386,7 +389,11 @@ covtype %>%
   )
 ```
 
-# 3. Diviser les données et standardisation
+# 3. Division des données et standardisation
+
+## 3.1 Création des 20 sous-échantillons
+
+Fonction auxiliaire utilisée lors de la création des sous-échantillons.
 
 ```{r}
 # Standardise train et test avec la moyenne et l'écart-type du TRAIN uniquement
@@ -441,6 +448,8 @@ for (i in 1:n.subsets) {
 }
 ```
 
+## 3.2 Standardisation des variables
+
 Afin d'homogénéiser les effectifs entre classes, un sous-échantillonnage stratifié a été réalisé : `r n.samples` observations par classe ont été retenues pour l'entraînement, ce qui correspond à `r round(100 * n.samples / min(table(covtype$Cover_Type)), 1)` % de l'effectif de la classe la moins représentée (`Cover_Type` = `r names(which.min(table(covtype$Cover_Type)))`, `r format(min(table(covtype$Cover_Type)), big.mark = " ")` observations). Le jeu de test a été constitué, pour chaque classe, à partir des observations restantes (celles non retenues pour l'entraînement), en prélevant `r 100 * prop.test` % de l'effectif total de la classe, de sorte que les jeux d'entraînement et de test soient disjoints et que le test conserve la distribution naturelle des classes. Ce tirage a été répété `r length(covtype_subset)` fois avec des graines aléatoires différentes. Après chaque découpage, les variables topographiques ont été standardisées (centrées et réduites) : la moyenne et l'écart-type ont été estimés uniquement sur le jeu d'entraînement, puis appliqués à l'identique au jeu de test, afin d'éviter toute fuite d'information du test vers l'entraînement.
 
 ```{r}
@@ -454,7 +463,7 @@ covtype_subset[[1]]$train %>%
                                  list(m = mean, sd = sd)))
 ```
 
-## Vérification des découpages train / test
+## 3.3 Vérification des découpages train/test
 
 Pour chaque sous-échantillon, on vérifie que (i) train et test sont disjoints (via `row_id`), (ii) il n'y a pas de doublons, (iii) le train est équilibré, (iv) le train est bien standardisé (moyenne 0, sd 1) et (v) le test ne l'est **pas** exactement (il a été standardisé avec les statistiques du train, pas les siennes). `row_id` n'est jamais utilisé comme prédicteur : le vecteur `predictors` est explicite.
 
@@ -488,7 +497,7 @@ stopifnot(
 )
 ```
 
-## Vérification du chevauchement entre sous-échantillons
+## 3.4 Analyse du chevauchement entre sous-échantillons
 
 Les sous-échantillons d'entraînement doivent être suffisamment indépendants les uns des autres pour garantir une évaluation robuste des modèles. Afin de le vérifier, le nombre d'observations communes (même `row_id`) entre chaque paire de sous-échantillons d'entraînement a été calculé, pour chaque classe de `Cover_Type` (@fig-overlap-subsets).
 
@@ -565,6 +574,7 @@ knitr::kable(overlap_resume, col.names = c("Cover_Type", "Chevauchement moyen", 
 ```
 
 # 4. Modélisation
+Pour chaque type de modèle des fonctions on étati créer pour permettre la repetabilité et puis celui-ci a été testé avec un jeu de données baseline très petit, permettant apres l'éxcution des 20 subset (@sec-20-subset-excution).
 
 ## 4.1 Choix des métriques
 
@@ -587,14 +597,18 @@ predictors <- c(topographic_vars, wilderness_vars, soil_vars)
 stopifnot(length(predictors) == 54, !("row_id" %in% predictors))
 ```
 
-Les jeux d'entraînement sont équilibrés (même effectif par classe). Les jeux de test sont équilibrés pour le sous-échantillon de 100 observations par classe (baseline) mais conservent la distribution naturelle des classes pour les 20 sous-échantillons complets. Nous avons donc retenu : 
+Les jeux d'entraînement sont équilibrés (même effectif par classe). Les jeux de test sont équilibrés conservent la distribution naturelle des classes pour les 20 sous-échantillons complets. Nous avons donc retenu : 
 
 - pour les classes prédites, les métriques suivantes : `r paste(class_metrics, collapse = ", ")`. La précision, le rappel et le F1-score sont macro-moyennés pour donner autant de poids à chaque classe ; l'accuracy et le Kappa sont des mesures globales et ne sont pas macro-moyennés ; 
 - pour les probabilités prédites, `r paste(probability_metrics, collapse = ", ")`. L'accuracy et le Kappa restent sensibles à la distribution du test (dominée par les classes 1 et 2 dans le cas non équilibré), et la log-loss est calculée avec des probabilités estimées sous des *priors* uniformes (train équilibré) : ces métriques ne sont donc pas directement comparables entre le baseline équilibré et le test à distribution naturelle.
 
 [^1]: Pour les métriques macro (précision, rappel et F1-score), la mesure est calculée classe par classe puis moyennée sans pondération par la fréquence. L'accuracy et le Kappa restent des métriques globales.
 
-## 4.2 Fonctions de modélisation
+Nous avons décidé de calculer toutes ces métriques pour avoir un évantail de métriques a choisir pour les analyses suivantes.
+
+## 4.2 Fonctions de modélisation et tests sur baseline
+
+### Fonctions communes aux modèles
 
 ```{r}
 # ---------- Évaluation d'un modèle ----------
@@ -650,140 +664,9 @@ evaluate_model <- function(
     tidyr::pivot_wider(names_from = .metric, values_from = .estimate) %>%
     dplyr::mutate(model = model_name, .before = 1)
 }
+```
 
-# ---------- Ajustement du LASSO multinomial ----------
-fit_lasso <- function(train_data,
-                      test_data,
-                      chosen_predictors,
-                      model_name = "Multinomial Lasso",
-                      lambdas = c("lambda.min", "lambda.1se"),
-                      seed = 9,
-                      parallel = FALSE) {
-
-  train_data <- dplyr::ungroup(train_data)
-  test_data  <- dplyr::ungroup(test_data)
-
-  # --- Garde-fous ---
-  stopifnot(
-    all(chosen_predictors %in% names(train_data)),
-    all(chosen_predictors %in% names(test_data)),
-    !any(c("Cover_Type", "row_id") %in% chosen_predictors)
-  )
-  if ("row_id" %in% names(train_data) && "row_id" %in% names(test_data)) {
-    n_overlap <- length(intersect(train_data$row_id, test_data$row_id))
-    if (n_overlap > 0) stop("Fuite : ", n_overlap, " observations communes entre train et test.")
-  }
-
-  # --- Matrices ---
-  x_train <- as.matrix(dplyr::select(train_data, dplyr::all_of(chosen_predictors)))
-  x_test  <- as.matrix(dplyr::select(test_data,  dplyr::all_of(chosen_predictors)))
-  y_train <- droplevels(factor(train_data$Cover_Type))
-  y_test  <- factor(test_data$Cover_Type, levels = levels(y_train))
-  stopifnot(!anyNA(y_test), identical(colnames(x_train), colnames(x_test)))
-
-  # --- 1. Validation croisée (uniquement sur TRAIN) ---
-  set.seed(seed)
-  training_time <- system.time({
-    cv_model <- glmnet::cv.glmnet(
-      x_train, y_train,
-      family = "multinomial",
-      alpha = 1,
-      type.multinomial = "grouped",
-      parallel = parallel,
-      maxit = 1000000
-    )
-  })
-
-  # --- 2. Prédictions (uniquement sur TEST) ---
-  prediction_time <- system.time({
-    predictions <- lapply(lambdas, function(lambda) {
-      list(
-        class = factor(
-          as.vector(predict(cv_model, newx = x_test, s = lambda, type = "class")),
-          levels = levels(y_test)
-        ),
-        proba = predict(cv_model, newx = x_test, s = lambda, type = "response")
-      )
-    })
-  })
-  names(predictions) <- lambdas
-
-  list(
-    model           = cv_model,
-    true_classes    = y_test,
-    predictions     = predictions,
-    train_ids       = if ("row_id" %in% names(train_data)) train_data$row_id else NULL,
-    test_ids        = if ("row_id" %in% names(test_data))  test_data$row_id  else NULL,
-    training_time   = unname(training_time["elapsed"]),
-    prediction_time = unname(prediction_time["elapsed"])
-  )
-}
-
-# ---------- Cache sûr : on ne recharge que si les données sont identiques ----------
-lasso_hash <- function(train_data, test_data, chosen_predictors, seed) {
-  rlang::hash(list(
-    as.data.frame(dplyr::ungroup(train_data)),
-    as.data.frame(dplyr::ungroup(test_data)),
-    chosen_predictors,
-    seed
-  ))
-}
-
-fit_lasso_cached <- function(path, train_data, test_data, chosen_predictors,
-                             seed, parallel = FALSE, notify_label = NULL) {
-
-  h <- lasso_hash(train_data, test_data, chosen_predictors, seed)
-
-  if (file.exists(path)) {
-    old <- readRDS(path)
-    if (identical(old$data_hash, h)) {
-      message("[cache] ", basename(path), " : données identiques, chargé depuis le disque.")
-      return(old)
-    }
-    message("[cache] ", basename(path), " : obsolète (données/seed différents), recalcul.")
-  }
-
-  notify <- function(msg) {
-    if (!is.null(notify_label) && exists("notify_telegram", mode = "function"))
-      try(notify_telegram(msg), silent = TRUE)
-  }
-  notify(paste0("Started: ", notify_label))
-
-  res <- fit_lasso(train_data, test_data, chosen_predictors,
-                   seed = seed, parallel = parallel)
-  res$data_hash <- h
-
-  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-  saveRDS(res, path)
-  notify(paste0("Completed: ", notify_label))
-  res
-}
-
-# ---------- Évaluation avec contrôle des vraies classes ----------
-evaluate_lasso_fit <- function(fit, truth_check, label,
-                               lambdas = c("lambda.min", "lambda.1se")) {
-
-  # Le test utilisé pour ajuster doit être EXACTEMENT celui qu'on attend
-  stopifnot(identical(as.character(fit$true_classes), as.character(truth_check)))
-
-  dplyr::bind_rows(lapply(lambdas, function(lt) {
-    evaluate_model(
-      model_name = paste0(label, " (", lt, ")"),
-      test_truth = fit$true_classes,
-      pred_class = fit$predictions[[lt]]$class,
-      pred_proba = fit$predictions[[lt]]$proba
-    ) %>%
-      dplyr::mutate(lambda = lt, .after = model)
-  }))
-}
-
-# ---------- Nombre de variables sélectionnées (commun aux 7 classes : "grouped") ----------
-n_selected_vars <- function(cv_model, lambda) {
-  cf <- coef(cv_model, s = lambda)  # liste de 7 matrices creuses
-  nz <- Reduce(`|`, lapply(cf, function(m) as.vector(m[-1, 1] != 0)))  # sans intercept
-  sum(nz)
-}
-
+```{r}
 # ---------- Libellé de Landis & Koch pour le Kappa ----------
 kappa_label <- function(k) {
   dplyr::case_when(
@@ -797,13 +680,9 @@ kappa_label <- function(k) {
 }
 ```
 
+### Préparation commune du jeu baseline
 
-
-
-
-### Définition et contrôle des modèles (baseline auxiliaire)
-
-### Sous-échantillon de 100
+#### Construction du jeu baseline de 100 observations par classe
 
 On prend dans le premier `covtype_subset` 100 lignes par classe pour l'entraînement. Le jeu de test conserve la **distribution naturelle** des classes (détail après les vérifications ci-dessous).
 
@@ -871,8 +750,152 @@ n_test_100 <- nrow(covtype_subset_100_test)
 
 On prend dans le premier `covtype_subset` 100 lignes par classe pour l'entraînement. Comme pour les 20 sous-échantillons de 2000, le jeu de test conserve la **distribution naturelle** des classes (déséquilibrée), mais sur un petit effectif (`r n_test_100` observations, soit 20 % de la taille du train de 700, tirées de façon stratifiée proportionnelle dans le test du sous-échantillon 1 ; au moins une observation par classe) et les variables topographiques sont standardisées avec la moyenne et l'écart-type du train de 100 uniquement. LASSO, Ridge et Random Forest utilisent **exactement les mêmes** jeux `covtype_subset_100_train` / `covtype_subset_100_test`.
 
+### 4.2.1 LASSO
 
-### Régression logistique multinomiale LASSO
+#### 4.2.1.1 Fonctions du modèle
+
+```{r}
+# ---------- Ajustement du LASSO multinomial ----------
+fit_lasso <- function(train_data,
+                      test_data,
+                      chosen_predictors,
+                      model_name = "Multinomial Lasso",
+                      lambdas = c("lambda.min", "lambda.1se"),
+                      seed = 9,
+                      parallel = FALSE) {
+
+  train_data <- dplyr::ungroup(train_data)
+  test_data  <- dplyr::ungroup(test_data)
+
+  # --- Garde-fous ---
+  stopifnot(
+    all(chosen_predictors %in% names(train_data)),
+    all(chosen_predictors %in% names(test_data)),
+    !any(c("Cover_Type", "row_id") %in% chosen_predictors)
+  )
+  if ("row_id" %in% names(train_data) && "row_id" %in% names(test_data)) {
+    n_overlap <- length(intersect(train_data$row_id, test_data$row_id))
+    if (n_overlap > 0) stop("Fuite : ", n_overlap, " observations communes entre train et test.")
+  }
+
+  # --- Matrices ---
+  x_train <- as.matrix(dplyr::select(train_data, dplyr::all_of(chosen_predictors)))
+  x_test  <- as.matrix(dplyr::select(test_data,  dplyr::all_of(chosen_predictors)))
+  y_train <- droplevels(factor(train_data$Cover_Type))
+  y_test  <- factor(test_data$Cover_Type, levels = levels(y_train))
+  stopifnot(!anyNA(y_test), identical(colnames(x_train), colnames(x_test)))
+
+  # --- 1. Validation croisée (uniquement sur TRAIN) ---
+  set.seed(seed)
+  training_time <- system.time({
+    cv_model <- glmnet::cv.glmnet(
+      x_train, y_train,
+      family = "multinomial",
+      alpha = 1,
+      type.multinomial = "grouped",
+      parallel = parallel,
+      maxit = 1000000
+    )
+  })
+
+  # --- 2. Prédictions (uniquement sur TEST) ---
+  prediction_time <- system.time({
+    predictions <- lapply(lambdas, function(lambda) {
+      list(
+        class = factor(
+          as.vector(predict(cv_model, newx = x_test, s = lambda, type = "class")),
+          levels = levels(y_test)
+        ),
+        proba = predict(cv_model, newx = x_test, s = lambda, type = "response")
+      )
+    })
+  })
+  names(predictions) <- lambdas
+
+  list(
+    model           = cv_model,
+    true_classes    = y_test,
+    predictions     = predictions,
+    train_ids       = if ("row_id" %in% names(train_data)) train_data$row_id else NULL,
+    test_ids        = if ("row_id" %in% names(test_data))  test_data$row_id  else NULL,
+    training_time   = unname(training_time["elapsed"]),
+    prediction_time = unname(prediction_time["elapsed"])
+  )
+}
+```
+
+```{r}
+# ---------- Cache sûr : on ne recharge que si les données sont identiques ----------
+lasso_hash <- function(train_data, test_data, chosen_predictors, seed) {
+  rlang::hash(list(
+    as.data.frame(dplyr::ungroup(train_data)),
+    as.data.frame(dplyr::ungroup(test_data)),
+    chosen_predictors,
+    seed
+  ))
+}
+
+fit_lasso_cached <- function(path, train_data, test_data, chosen_predictors,
+                             seed, parallel = FALSE, notify_label = NULL) {
+
+  h <- lasso_hash(train_data, test_data, chosen_predictors, seed)
+
+  if (file.exists(path)) {
+    old <- readRDS(path)
+    if (identical(old$data_hash, h)) {
+      message("[cache] ", basename(path), " : données identiques, chargé depuis le disque.")
+      return(old)
+    }
+    message("[cache] ", basename(path), " : obsolète (données/seed différents), recalcul.")
+  }
+
+  notify <- function(msg) {
+    if (!is.null(notify_label) && exists("notify_telegram", mode = "function"))
+      try(notify_telegram(msg), silent = TRUE)
+  }
+  notify(paste0("Started: ", notify_label))
+
+  res <- fit_lasso(train_data, test_data, chosen_predictors,
+                   seed = seed, parallel = parallel)
+  res$data_hash <- h
+
+  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+  saveRDS(res, path)
+  notify(paste0("Completed: ", notify_label))
+  res
+}
+```
+
+```{r}
+# ---------- Évaluation avec contrôle des vraies classes ----------
+evaluate_lasso_fit <- function(fit, truth_check, label,
+                               lambdas = c("lambda.min", "lambda.1se")) {
+
+  # Le test utilisé pour ajuster doit être EXACTEMENT celui qu'on attend
+  stopifnot(identical(as.character(fit$true_classes), as.character(truth_check)))
+
+  dplyr::bind_rows(lapply(lambdas, function(lt) {
+    evaluate_model(
+      model_name = paste0(label, " (", lt, ")"),
+      test_truth = fit$true_classes,
+      pred_class = fit$predictions[[lt]]$class,
+      pred_proba = fit$predictions[[lt]]$proba
+    ) %>%
+      dplyr::mutate(lambda = lt, .after = model)
+  }))
+}
+```
+
+```{r}
+# ---------- Nombre de variables sélectionnées (commun aux 7 classes : "grouped") ----------
+n_selected_vars <- function(cv_model, lambda) {
+  cf <- coef(cv_model, s = lambda)  # liste de 7 matrices creuses
+  nz <- Reduce(`|`, lapply(cf, function(m) as.vector(m[-1, 1] != 0)))  # sans intercept
+  sum(nz)
+}
+```
+
+#### 4.2.1.2 Test baseline (modèle et prédictions)
 
 ```{r}
 outdir <- "results.objects"
@@ -897,9 +920,11 @@ baseline_lambda_1se_metrics <- dplyr::filter(baseline_metrics, lambda == "lambda
 baseline_metrics
 ```
 
-### Régression logistique multinomiale Ridge
+### 4.2.2 Ridge
 
 Le Ridge est ajusté avec `glmnet` (`alpha = 0`), exactement comme le LASSO (même `cv.glmnet`, mêmes folds grâce à la même graine, mêmes jeux train/test). Seule la pénalité change (L2 au lieu de L1) : le Ridge rétrécit tous les coefficients sans jamais les annuler, il ne réalise donc **aucune sélection de variables**. Comme pour le Random Forest, on vérifie que deux ajustements successifs donnent bien le même modèle (même hash, même nombre de hilos, mêmes hyperparamètres, mêmes prédictions). Pour `cv.glmnet`, le « nombre de hilos » correspond au nombre de workers `doParallel` enregistrés (1 en mode séquentiel).
+
+#### 4.2.2.1 Fonctions du modèle
 
 ```{r}
 # Empreinte de TOUT ce qui définit le modèle : données, prédicteurs, seed,
@@ -1056,6 +1081,8 @@ ridge_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
 }
 ```
 
+#### 4.2.2.2 Test baseline (modèle et prédictions)
+
 ```{r}
 outdir <- "results.objects"
 
@@ -1097,9 +1124,11 @@ stopifnot(
 )
 ```
 
-### Random Forest (hyperparamètres par défaut, sans tuning)
+### 4.2.3 Random Forest
 
 Le Random Forest est ajusté **sans aucun tuning** (ni validation croisée, ni grille d'hyperparamètres), aussi bien pour le baseline de 100 que pour les 20 sous-échantillons : `mtry` et `min_n` ne sont pas spécifiés, ce sont donc les valeurs par défaut de `ranger` qui s'appliquent (`mtry` = racine carrée du nombre de prédicteurs, soit 7 ; `min.node.size` = 10 en mode probabilités), avec 500 arbres. Les mêmes fonctions sont utilisées pour le baseline et pour les 20 sous-échantillons.
+
+#### 4.2.3.1 Fonctions du modèle
 
 ```{r}
 # Empreinte de TOUT ce qui définit le modèle : données, prédicteurs, seed,
@@ -1233,6 +1262,8 @@ rf_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
 }
 ```
 
+#### 4.2.3.2 Test baseline (modèle et prédictions)
+
 ```{r}
 outdir <- "results.objects"
 
@@ -1273,13 +1304,173 @@ stopifnot(
 )
 ```
 
+### 4.2.4 XGBoost
 
+#### 4.2.4.1 Fonctions du modèle
 
-## 4.3 Exécution des 20 sous-échantillons
+```{r}
+# ---------- XGBoost (sans tuning) ----------
+# Hyperparamètres = valeurs par défaut de xgboost, écrites explicitement.
+# Seul nrounds (trees) n'a pas de défaut : fixé à 100.
+xgb_hash <- function(train_data, test_data, chosen_predictors, seed,
+                     trees = 100,
+                     threads = max(1, parallel::detectCores() - 2)) {
+  rlang::hash(list(
+    "xgboost",
+    as.data.frame(dplyr::ungroup(train_data)),
+    as.data.frame(dplyr::ungroup(test_data)),
+    chosen_predictors, seed, trees, as.integer(threads)
+  ))
+}
+
+fit_xgb <- function(train_data, test_data, chosen_predictors, seed = 9,
+                    trees = 100,
+                    threads = max(1, parallel::detectCores() - 2)) {
+
+  xgb_train <- as.data.frame(dplyr::ungroup(train_data))
+  xgb_test  <- as.data.frame(dplyr::ungroup(test_data))
+
+  # --- Garde-fous (comme fit_rf) ---
+  stopifnot(
+    all(chosen_predictors %in% names(xgb_train)),
+    all(chosen_predictors %in% names(xgb_test)),
+    !any(c("Cover_Type", "row_id") %in% chosen_predictors)
+  )
+  n_overlap <- length(intersect(xgb_train$row_id, xgb_test$row_id))
+  if (n_overlap > 0) stop("Fuite : ", n_overlap, " observations communes entre train et test.")
+
+  xgb_classes <- levels(factor(xgb_train$Cover_Type))
+  xgb_train$Cover_Type <- factor(xgb_train$Cover_Type, levels = xgb_classes)
+  xgb_test$Cover_Type  <- factor(xgb_test$Cover_Type,  levels = xgb_classes)
+
+  xgb_formula <- reformulate(chosen_predictors, response = "Cover_Type")
+
+  # Correspondance parsnip -> xgboost :
+  # trees = nrounds, tree_depth = max_depth, learn_rate = eta,
+  # min_n = min_child_weight, loss_reduction = gamma, sample_size = subsample
+  xgb_spec <- parsnip::boost_tree(
+    trees = trees, tree_depth = 6, learn_rate = 0.3,
+    min_n = 1, loss_reduction = 0, sample_size = 1
+  ) %>%
+    parsnip::set_engine("xgboost", nthread = threads, seed = seed) %>%
+    parsnip::set_mode("classification")
+
+  xgb_workflow <- workflows::workflow() %>%
+    workflows::add_formula(xgb_formula) %>%
+    workflows::add_model(xgb_spec)
+
+  # --- Entraînement (TRAIN uniquement) ---
+  set.seed(seed)
+  training_time <- system.time({
+    xgb_final_fit <- parsnip::fit(xgb_workflow, data = xgb_train)
+  })
+
+  xgb_params <- tibble::tibble(
+    nrounds = trees, max_depth = 6, eta = 0.3,
+    min_child_weight = 1, gamma = 0, subsample = 1
+  )
+
+  # --- Prédictions (TEST) ---
+  prediction_time <- system.time({
+    pred_class <- predict(xgb_final_fit, new_data = xgb_test, type = "class")$.pred_class
+    pred_prob  <- predict(xgb_final_fit, new_data = xgb_test, type = "prob")
+  })
+  proba <- as.matrix(pred_prob[, paste0(".pred_", xgb_classes)])
+  stopifnot(nrow(proba) == nrow(xgb_test),
+            identical(levels(pred_class), levels(xgb_test$Cover_Type)))
+
+  list(
+    model           = xgb_final_fit,
+    threads         = as.integer(threads),
+    params          = xgb_params,
+    true_classes    = xgb_test$Cover_Type,
+    predictions     = list(class = pred_class, proba = proba),
+    train_ids       = xgb_train$row_id,
+    test_ids        = xgb_test$row_id,
+    training_time   = unname(training_time["elapsed"]),
+    prediction_time = unname(prediction_time["elapsed"])
+  )
+}
+
+fit_xgb_cached <- function(path, train_data, test_data, chosen_predictors,
+                           seed = 9, trees = 100,
+                           threads = max(1, parallel::detectCores() - 2),
+                           notify_label = NULL) {
+  h <- xgb_hash(train_data, test_data, chosen_predictors, seed, trees, threads)
+  if (file.exists(path)) {
+    old <- readRDS(path)
+    if (identical(old$data_hash, h)) {
+      message("[cache] ", basename(path), " : données identiques, chargé depuis le disque.")
+      return(old)
+    }
+    message("[cache] ", basename(path), " : obsolète (données/réglages différents), recalcul.")
+  }
+
+  notify <- function(msg) {
+    if (!is.null(notify_label) && exists("notify_telegram", mode = "function"))
+      try(notify_telegram(msg), silent = TRUE)
+  }
+  notify(paste0("Started: ", notify_label))
+
+  res <- fit_xgb(train_data, test_data, chosen_predictors, seed, trees, threads)
+  res$data_hash <- h
+  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+  saveRDS(res, path)
+  notify(paste0("Completed: ", notify_label))
+  res
+}
+
+# Même structure de sortie que le RF : on réutilise ses fonctions d'évaluation
+evaluate_xgb_fit <- function(fit, truth_check, label = "XGBoost") {
+  evaluate_rf_fit(fit, truth_check, label)
+}
+xgb_same_model <- rf_same_model
+```
+
+#### 4.2.4.2 Test baseline (modèle et prédictions)
+
+```{r}
+outdir <- "results.objects"
+
+xgb_100_fit <- fit_xgb_cached(
+  path              = file.path(outdir, "xgb_defaut_100_fit_01.rds"),
+  train_data        = covtype_subset_100_train,
+  test_data         = covtype_subset_100_test,
+  chosen_predictors = predictors,
+  seed              = 9,
+  notify_label      = "XGBoost 100 subset 1"
+)
+xgb_100_fit$params
+
+xgb_test_metrics <- evaluate_xgb_fit(
+  fit         = xgb_100_fit,
+  truth_check = covtype_subset_100_test$Cover_Type,
+  label       = "Baseline XGBoost"
+)
+xgb_test_metrics
+
+# Test "même modèle ?"
+xgb_100_check <- fit_xgb(covtype_subset_100_train, covtype_subset_100_test, predictors,
+                         seed = 9, threads = xgb_100_fit$threads)
+xgb_100_check$data_hash <- xgb_hash(covtype_subset_100_train, covtype_subset_100_test,
+                                    predictors, 9, threads = xgb_100_fit$threads)
+xgb_same_model(xgb_100_fit, xgb_100_check)
+
+# Mêmes données que les autres baselines
+stopifnot(
+  identical(xgb_100_fit$train_ids, rf_100_fit$train_ids),
+  identical(xgb_100_fit$test_ids,  rf_100_fit$test_ids),
+  identical(as.character(xgb_100_fit$true_classes),
+            as.character(rf_100_fit$true_classes))
+)
+```
+
+## 4.3 Exécution des 20 sous-échantillons {#sec-20-subset-excution}
 
 ### 4.3.1 LASSO
 
-#### Exécution du modèle
+#### 4.3.1.1 Exécution du modèle
+
 ```{r}
 stop_cluster <- function(cl = NULL) {
   if (!is.null(cl)) {
@@ -1320,74 +1511,7 @@ finally   = stop_cluster(cl)    # tj exectuer peu importe le stop
 
 ```
 
-### 4.3.2 Ridge
-
-Le Ridge est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`, donc mêmes folds de validation croisée), avec les mêmes fonctions que pour le baseline (`fit_ridge_cached()`, `evaluate_ridge_fit()`). La seule différence avec le LASSO est la pénalité (`alpha = 0`).
-
-#### Exécution du modèle
-
-```{r}
-covtype_ridge_batch <- vector("list", n.test.run)
-cl <- NULL
-
-if (use_parallel) {
-  cl <- parallel::makeCluster(max(1, parallel::detectCores() - 2))
-  doParallel::registerDoParallel(cl)
-}
-
-tryCatch({
-  for (i in seq_len(n.test.run)) {
-    covtype_ridge_batch[[i]] <- fit_ridge_cached(
-      path              = file.path(outdir, sprintf("ridge_fit_%02d.rds", i)),
-      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
-      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
-      chosen_predictors = predictors,
-      seed              = 9 + i,
-      parallel          = use_parallel,
-      notify_label      = paste("Ridge subset", i)
-    )
-  }
-},
-error     = function(e) message("Error dans subset: ", conditionMessage(e)),
-interrupt = function(e) message("Interrompu par user"),
-finally   = stop_cluster(cl)
-)
-```
-
-### 4.3.3 Random Forest (hyperparamètres par défaut)
-
-Le Random Forest est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO et le Ridge (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`), avec les mêmes fonctions que pour le baseline (`fit_rf_cached()`, `evaluate_rf_fit()`) et sans tuning (hyperparamètres par défaut de `ranger`).
-
-#### Exécution du modèle
-
-```{r}
-n.test.run <- length(covtype_subset)
-covtype_rf_batch <- vector("list", n.test.run)
-
-# ranger parallélise déjà en interne (num.threads) : pas de cluster doParallel ici
-tryCatch({
-  for (i in seq_len(n.test.run)) {
-    covtype_rf_batch[[i]] <- fit_rf_cached(
-      path              = file.path(outdir, sprintf("rf_defaut_fit_%02d.rds", i)),
-      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
-      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
-      chosen_predictors = predictors,
-      seed              = 9 + i,
-      notify_label      = paste("RF subset", i)
-    )
-  }
-},
-error     = function(e) message("Error dans subset: ", conditionMessage(e)),
-interrupt = function(e) message("Interrompu par user")
-)
-```
-
-
-
-### 4.3.4 Calcul des prédictions et métriques
-
-#### LASSO
-
+#### 4.3.1.2 Calcul des prédictions et métriques
 
 ```{r}
 #| label: calcul-predictions-lasso
@@ -1444,9 +1568,41 @@ lasso_summary_time <- data.frame(
 )
 ```
 
+### 4.3.2 Ridge
 
-#### Ridge
+Le Ridge est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`, donc mêmes folds de validation croisée), avec les mêmes fonctions que pour le baseline (`fit_ridge_cached()`, `evaluate_ridge_fit()`). La seule différence avec le LASSO est la pénalité (`alpha = 0`).
 
+#### 4.3.2.1 Exécution du modèle
+
+```{r}
+covtype_ridge_batch <- vector("list", n.test.run)
+cl <- NULL
+
+if (use_parallel) {
+  cl <- parallel::makeCluster(max(1, parallel::detectCores() - 2))
+  doParallel::registerDoParallel(cl)
+}
+
+tryCatch({
+  for (i in seq_len(n.test.run)) {
+    covtype_ridge_batch[[i]] <- fit_ridge_cached(
+      path              = file.path(outdir, sprintf("ridge_fit_%02d.rds", i)),
+      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
+      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
+      chosen_predictors = predictors,
+      seed              = 9 + i,
+      parallel          = use_parallel,
+      notify_label      = paste("Ridge subset", i)
+    )
+  }
+},
+error     = function(e) message("Error dans subset: ", conditionMessage(e)),
+interrupt = function(e) message("Interrompu par user"),
+finally   = stop_cluster(cl)
+)
+```
+
+#### 4.3.2.2 Calcul des prédictions et métriques
 
 ```{r}
 #| label: calcul-predictions-ridge
@@ -1507,9 +1663,35 @@ ridge_summary <- data.frame(
 #ridge_summary
 ```
 
+### 4.3.3 Random Forest
 
-#### Random Forest
+Le Random Forest est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO et le Ridge (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`), avec les mêmes fonctions que pour le baseline (`fit_rf_cached()`, `evaluate_rf_fit()`) et sans tuning (hyperparamètres par défaut de `ranger`).
 
+#### 4.3.3.1 Exécution du modèle
+
+```{r}
+n.test.run <- length(covtype_subset)
+covtype_rf_batch <- vector("list", n.test.run)
+
+# ranger parallélise déjà en interne (num.threads) : pas de cluster doParallel ici
+tryCatch({
+  for (i in seq_len(n.test.run)) {
+    covtype_rf_batch[[i]] <- fit_rf_cached(
+      path              = file.path(outdir, sprintf("rf_defaut_fit_%02d.rds", i)),
+      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
+      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
+      chosen_predictors = predictors,
+      seed              = 9 + i,
+      notify_label      = paste("RF subset", i)
+    )
+  }
+},
+error     = function(e) message("Error dans subset: ", conditionMessage(e)),
+interrupt = function(e) message("Interrompu par user")
+)
+```
+
+#### 4.3.3.2 Calcul des prédictions et métriques
 
 ```{r}
 #| label: calcul-predictions-rf
@@ -1568,14 +1750,85 @@ rf_summary <- data.frame(
 )
 ```
 
+### 4.3.4 XGBoost
 
+XGBoost est ajusté sur **les mêmes 20 couples entraînement/test** que les autres modèles (mêmes graines `9 + i`), sans tuning : 100 arbres, profondeur 6, taux d'apprentissage 0,3 (valeurs par défaut de `xgboost`).
 
+#### 4.3.4.1 Exécution du modèle
+
+```{r}
+covtype_xgb_batch <- vector("list", n.test.run)
+
+# xgboost parallélise en interne (nthread) : pas de cluster doParallel
+tryCatch({
+  for (i in seq_len(n.test.run)) {
+    covtype_xgb_batch[[i]] <- fit_xgb_cached(
+      path              = file.path(outdir, sprintf("xgb_defaut_fit_%02d.rds", i)),
+      train_data        = covtype_subset[[i]]$train,
+      test_data         = covtype_subset[[i]]$test,
+      chosen_predictors = predictors,
+      seed              = 9 + i,
+      notify_label      = paste("XGBoost subset", i)
+    )
+  }
+},
+error     = function(e) message("Error dans subset: ", conditionMessage(e)),
+interrupt = function(e) message("Interrompu par user")
+)
+```
+
+#### 4.3.4.2 Calcul des prédictions et métriques
+
+```{r}
+#| label: calcul-predictions-xgb
+
+for (i in seq_along(covtype_xgb_batch)) {
+  fit <- covtype_xgb_batch[[i]]
+  stopifnot(
+    identical(fit$train_ids, covtype_subset[[i]]$train$row_id),
+    identical(fit$test_ids,  covtype_subset[[i]]$test$row_id),
+    identical(fit$test_ids,  covtype_lasso_batch[[i]]$test_ids),
+    identical(fit$test_ids,  covtype_ridge_batch[[i]]$test_ids),
+    identical(fit$test_ids,  covtype_rf_batch[[i]]$test_ids)
+  )
+}
+
+xgb_metrics_batch <- list()
+for (i in seq_along(covtype_xgb_batch)) {
+  res <- evaluate_xgb_fit(
+    fit         = covtype_xgb_batch[[i]],
+    truth_check = covtype_subset[[i]]$test$Cover_Type,
+    label       = paste0("subset_", i)
+  )
+  res$subset <- i
+  xgb_metrics_batch[[i]] <- res
+}
+xgb_metrics_batch <- dplyr::bind_rows(xgb_metrics_batch)
+
+xgb_long <- tidyr::pivot_longer(
+  xgb_metrics_batch,
+  cols      = -c(subset, model),
+  names_to  = "metric",
+  values_to = "value"
+)
+
+pred_all_xgb <- dplyr::bind_rows(lapply(seq_along(covtype_xgb_batch), function(i) {
+  fit <- covtype_xgb_batch[[i]]
+  data.frame(subset = i, observed = fit$true_classes, pred = fit$predictions$class)
+}))
+
+xgb_summary <- data.frame(
+  subset    = seq_along(covtype_xgb_batch),
+  train_sec = sapply(covtype_xgb_batch, function(x) x$training_time),
+  pred_sec  = sapply(covtype_xgb_batch, function(x) x$prediction_time)
+)
+```
 
 # 5. Analyse des résultats
 
-Les analyses ci-dessous portent sur les 20 couples entraînement/test, et sur les trois approches LASSO, Ridge et Random Forest.
+Les analyses portent sur les mêmes 20 couples entraînement/test pour les quatre algorithmes : LASSO et Ridge (`lambda.min`), Random Forest et XGBoost (hyperparamètres fixés sans optimisation). Chaque score est calculé par répétition avant toute synthèse ; les répétitions ne sont pas considérées comme indépendantes.
 
-## 5.1 Performances globales des trois modèles
+## 5.1 Performances globales des modèles
 
 #### Évaluation du LASSO (`lambda.min`)
 
@@ -1714,7 +1967,7 @@ ridge_resume %>%
 ```
 
 
-### Random Forest et comparaison entre algorithmes
+### Random Forest
 
 ##### Évaluation globale du Random Forest
 
@@ -1736,6 +1989,61 @@ rf_resume %>%
   knitr::kable(
     col.names = c("Métrique", "Moyenne", "Écart-type", "Tests valides"),
     caption = "Performances du Random Forest (hyperparamètres par défaut) sur les 20 tests"
+  )
+```
+
+
+### XGBoost
+
+##### Évaluation globale de XGBoost
+
+Les prédictions de XGBoost sont évaluées sur **les mêmes 20 jeux de test** que les trois autres méthodes. Les paramètres de XGBoost ont été fixés sans recherche d'hyperparamètres : la comparaison porte donc sur les procédures définies dans la section 4, et non sur leurs optimums possibles.
+
+```{r}
+#| label: tbl-evaluation-xgb
+#| echo: false
+
+xgb_resume <- xgb_long %>%
+  dplyr::group_by(metric) %>%
+  dplyr::summarise(
+    moyenne = mean(value, na.rm = TRUE),
+    ecart_type = sd(value, na.rm = TRUE),
+    n = sum(!is.na(value)),
+    .groups = "drop"
+  )
+
+xgb_resume %>%
+  dplyr::mutate(dplyr::across(c(moyenne, ecart_type), ~ round(.x, 3))) %>%
+  knitr::kable(
+    col.names = c("Métrique", "Moyenne", "Écart-type", "Tests valides"),
+    caption = "Performances de XGBoost sur les 20 jeux de test"
+  )
+```
+
+##### Synthèse des performances globales des quatre modèles
+
+```{r}
+#| label: tbl-performances-globales-4-modeles
+#| echo: false
+
+scores_4_modeles <- dplyr::bind_rows(
+  lasso_min %>% dplyr::transmute(subset, metric, value, algo = "LASSO"),
+  ridge_min %>% dplyr::transmute(subset, metric, value, algo = "Ridge"),
+  rf_long %>% dplyr::transmute(subset, metric, value, algo = "Random Forest"),
+  xgb_long %>% dplyr::transmute(subset, metric, value, algo = "XGBoost")
+) %>%
+  dplyr::mutate(algo = factor(algo,
+    levels = c("LASSO", "Ridge", "Random Forest", "XGBoost")))
+
+scores_4_modeles %>%
+  dplyr::group_by(algo, metric) %>%
+  dplyr::summarise(moyenne = mean(value, na.rm = TRUE),
+                   ecart_type = sd(value, na.rm = TRUE),
+                   n = sum(!is.na(value)), .groups = "drop") %>%
+  dplyr::mutate(dplyr::across(c(moyenne, ecart_type), ~ round(.x, 3))) %>%
+  knitr::kable(
+    col.names = c("Algorithme", "Métrique", "Moyenne", "Écart-type", "Tests valides"),
+    caption = "Comparaison descriptive des performances sur les 20 sous-échantillons"
   )
 ```
 
@@ -1930,6 +2238,63 @@ L'analyse conjointe du rappel et de la précision montre que les performances du
  
 
 
+##### Matrices de confusion des quatre algorithmes
+
+**Question scientifique.** Les confusions entre types de couverture sont-elles les mêmes pour LASSO, Ridge, Random Forest et XGBoost ? Les deux normalisations sont calculées **séparément pour chaque test** puis moyennées sur les 20 répétitions. La diagonale représente le rappel (normalisation par classe réelle) ou la précision (normalisation par classe prédite). Une classe jamais prédite dans une répétition donne une proportion indéfinie pour la normalisation par classe prédite ; elle n'est pas incluse dans la moyenne de cette colonne.
+
+```{r}
+#| label: fig-matrices-confusion-4-modeles
+#| fig-cap: "Matrices de confusion des quatre modèles (moyennes sur les 20 répétitions), normalisées soit par classe réelle (rappel), soit par classe prédite (précision)."
+#| fig-width: 13
+#| fig-height: 17
+#| echo: false
+
+predictions_4_modeles <- dplyr::bind_rows(
+  pred_all %>% dplyr::transmute(subset, observed, predicted = pred_min, algo = "LASSO"),
+  pred_all_ridge %>% dplyr::transmute(subset, observed, predicted = pred_min, algo = "Ridge"),
+  pred_all_rf %>% dplyr::transmute(subset, observed, predicted = pred, algo = "Random Forest"),
+  pred_all_xgb %>% dplyr::transmute(subset, observed, predicted = pred, algo = "XGBoost")
+) %>%
+  dplyr::mutate(
+    observed = factor(observed, levels = levels(covtype$Cover_Type)),
+    predicted = factor(predicted, levels = levels(covtype$Cover_Type)),
+    algo = factor(algo, levels = c("LASSO", "Ridge", "Random Forest", "XGBoost"))
+  )
+
+cm_4_counts <- predictions_4_modeles %>%
+  dplyr::count(algo, subset, observed, predicted, .drop = FALSE)
+
+cm_4_recall <- cm_4_counts %>%
+  dplyr::group_by(algo, subset, observed) %>%
+  dplyr::mutate(prop = ifelse(sum(n) > 0, n / sum(n), NA_real_)) %>%
+  dplyr::ungroup() %>%
+  dplyr::mutate(normalisation = "Par classe réelle (rappel)")
+
+cm_4_precision <- cm_4_counts %>%
+  dplyr::group_by(algo, subset, predicted) %>%
+  dplyr::mutate(prop = ifelse(sum(n) > 0, n / sum(n), NA_real_)) %>%
+  dplyr::ungroup() %>%
+  dplyr::mutate(normalisation = "Par classe prédite (précision)")
+
+cm_4_resume <- dplyr::bind_rows(cm_4_recall, cm_4_precision) %>%
+  dplyr::group_by(normalisation, algo, observed, predicted) %>%
+  dplyr::summarise(moyenne = if (all(is.na(prop))) NA_real_ else mean(prop, na.rm = TRUE),
+                   sd = if (sum(!is.na(prop)) > 1) sd(prop, na.rm = TRUE) else NA_real_,
+                   n_tests = sum(!is.na(prop)), .groups = "drop")
+
+ggplot(cm_4_resume, aes(x = predicted, y = observed, fill = moyenne)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = ifelse(is.na(moyenne), "NA", sprintf("%.2f", moyenne))), size = 2.2) +
+  facet_grid(normalisation ~ algo) +
+  scale_fill_gradient(low = "white", high = "steelblue", limits = c(0, 1), na.value = "grey85") +
+  scale_y_discrete(limits = rev) +
+  coord_equal() +
+  labs(x = "Classe prédite", y = "Classe réelle", fill = "Proportion moyenne") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(size = 7), axis.text.y = element_text(size = 7))
+```
+
+
 ## 5.3 Précision, rappel et F1-score par classe
 
 ##### Sensibilité, précision et F1-score pour chaque couverture
@@ -1986,13 +2351,13 @@ ggplot(per_class_resume, aes(x = class, y = moyenne, fill = metric)) +
 ```
 
 
-##### Performances par classe : rappel, précision et F1-score (RF vs Ridge vs LASSO)
+##### Performances par classe : rappel, précision et F1-score (quatre modèles)
 
 ```{r}
-#| label: fig-precision-rappel-f1-3-modeles
-#| fig-cap: "Sensibilité, précision et F1-score par classe forestière : Random Forest (hyperparamètres par défaut), Ridge et LASSO (lambda.min), moyennes des 20 tests et écarts-types."
+#| label: fig-precision-rappel-f1-4-modeles
+#| fig-cap: "Sensibilité, précision et F1-score par classe forestière : LASSO, Ridge, Random Forest et XGBoost, moyennes des 20 tests et écarts-types."
 #| fig-width: 10
-#| fig-height: 11
+#| fig-height: 14
 #| echo: false
 
 # Même logique one-vs-rest que pour le LASSO, appliquée à n'importe quel data.frame
@@ -2019,9 +2384,10 @@ per_class_scores <- function(df, pred_col) {
 per_class_both <- dplyr::bind_rows(
   per_class_scores(pred_all_rf,    "pred")     %>% dplyr::mutate(algo = "Random Forest"),
   per_class_scores(pred_all_ridge, "pred_min") %>% dplyr::mutate(algo = "Ridge"),
-  per_class_scores(pred_all,       "pred_min") %>% dplyr::mutate(algo = "LASSO")
+  per_class_scores(pred_all,       "pred_min") %>% dplyr::mutate(algo = "LASSO"),
+  per_class_scores(pred_all_xgb,   "pred")     %>% dplyr::mutate(algo = "XGBoost")
 ) %>%
-  dplyr::mutate(algo = factor(algo, levels = c("LASSO", "Ridge", "Random Forest")))
+  dplyr::mutate(algo = factor(algo, levels = c("LASSO", "Ridge", "Random Forest", "XGBoost")))
 
 per_class_both_resume <- per_class_both %>%
   tidyr::pivot_longer(c(recall, precision, f1), names_to = "metric", values_to = "value") %>%
@@ -2146,17 +2512,143 @@ auc_by_class %>%
 
 
 
+##### Comparaison des courbes ROC et des AUC one-vs-rest des quatre modèles
+
+Les probabilités des quatre algorithmes sont traitées de manière identique : pour chaque classe et chaque répétition, on calcule une ROC *one-vs-rest* et son AUC. La courbe moyenne est obtenue par interpolation sur une grille commune de faux positifs. Les AUC sont calculées par répétition **avant** leur agrégation ; aucune répétition n'est comptée comme un échantillon indépendant.
+
+```{r}
+#| label: fig-roc-4-modeles-par-classe
+#| fig-cap: "Courbes ROC one-vs-rest moyennes sur les 20 tests, pour les sept classes et les quatre algorithmes."
+#| fig-width: 13
+#| fig-height: 12
+#| echo: false
+
+extraire_proba <- function(fit, algo) {
+  if (algo %in% c("LASSO", "Ridge")) {
+    p <- fit$predictions[["lambda.min"]]$proba
+  } else {
+    p <- fit$predictions$proba
+  }
+  if (length(dim(p)) == 3) p <- p[, , 1]
+  p <- as.matrix(p)
+  colnames(p) <- levels(fit$true_classes)
+  p
+}
+
+batches_4 <- list(
+  LASSO = covtype_lasso_batch,
+  Ridge = covtype_ridge_batch,
+  `Random Forest` = covtype_rf_batch,
+  XGBoost = covtype_xgb_batch
+)
+
+roc_4_list <- list()
+auc_4_list <- list()
+grille_fpr_4 <- seq(0, 1, length.out = 101)
+
+for (algo in names(batches_4)) {
+  for (i in seq_along(batches_4[[algo]])) {
+    fit <- batches_4[[algo]][[i]]
+    proba <- extraire_proba(fit, algo)
+    for (cl in levels(fit$true_classes)) {
+      statut <- factor(ifelse(as.character(fit$true_classes) == cl, "oui", "non"),
+                       levels = c("oui", "non"))
+      dat_roc <- data.frame(statut = statut, score = proba[, cl])
+      courbe_i <- yardstick::roc_curve(dat_roc, statut, score, event_level = "first") %>%
+        dplyr::transmute(fpr = 1 - specificity, tpr = sensitivity) %>%
+        dplyr::group_by(fpr) %>%
+        dplyr::summarise(tpr = max(tpr), .groups = "drop") %>%
+        dplyr::arrange(fpr)
+      roc_4_list[[length(roc_4_list) + 1L]] <- data.frame(
+        algo = algo, subset = i, classe = cl, fpr = grille_fpr_4,
+        tpr = approx(courbe_i$fpr, courbe_i$tpr, xout = grille_fpr_4,
+                     rule = 2, ties = max)$y
+      )
+      auc_4_list[[length(auc_4_list) + 1L]] <- data.frame(
+        algo = algo, subset = i, classe = cl,
+        auc = yardstick::roc_auc(dat_roc, statut, score, event_level = "first")$.estimate
+      )
+    }
+  }
+}
+
+roc_4_resume <- dplyr::bind_rows(roc_4_list) %>%
+  dplyr::group_by(algo, classe, fpr) %>%
+  dplyr::summarise(tpr = mean(tpr, na.rm = TRUE), .groups = "drop")
+
+auc_4_resume <- dplyr::bind_rows(auc_4_list) %>%
+  dplyr::group_by(algo, classe) %>%
+  dplyr::summarise(auc_moyenne = mean(auc, na.rm = TRUE),
+                   auc_sd = sd(auc, na.rm = TRUE), .groups = "drop")
+
+ggplot(roc_4_resume, aes(fpr, tpr, color = algo)) +
+  geom_line(linewidth = 0.8) +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "grey60") +
+  facet_wrap(~ classe, ncol = 3) +
+  coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
+  labs(x = "Taux de faux positifs (1 - spécificité)",
+       y = "Taux de vrais positifs (sensibilité)", color = "Algorithme") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+```{r}
+#| label: tbl-auc-4-modeles-par-classe
+#| echo: false
+
+auc_4_resume %>%
+  dplyr::mutate(dplyr::across(c(auc_moyenne, auc_sd), ~ round(.x, 3))) %>%
+  knitr::kable(
+    col.names = c("Algorithme", "Cover_Type", "AUC moyenne", "Écart-type"),
+    caption = "AUC one-vs-rest par classe et par algorithme (20 tests)"
+  )
+```
+
+
 ## 5.5 Stabilité des performances sur 20 répétitions
 
-La dispersion entre les 20 sous-échantillons est représentée dans les résultats par métrique et dans les comparaisons appariées ci-dessous. Les sous-échantillons partagent toutefois certaines observations et ne constituent pas 20 expériences indépendantes.
+La dispersion des scores entre répétitions mesure la sensibilité des procédures aux tirages effectués. Les 20 sous-échantillons partagent des observations : l'écart-type présenté ici est **descriptif** et n'est pas un écart-type issu de 20 expériences indépendantes.
+
+```{r}
+#| label: fig-stabilite-4-modeles
+#| fig-cap: "Distribution des performances des quatre algorithmes sur les 20 répétitions : points individuels et boîte de dispersion."
+#| fig-width: 11
+#| fig-height: 7
+#| echo: false
+
+scores_4_modeles %>%
+  dplyr::filter(metric %in% c("accuracy", "kap", "f_meas", "roc_auc")) %>%
+  ggplot(aes(x = algo, y = value)) +
+  geom_boxplot(outlier.shape = NA, alpha = 0.25) +
+  geom_jitter(width = 0.12, alpha = 0.35, size = 0.9) +
+  facet_wrap(~ metric, scales = "free_y") +
+  labs(x = NULL, y = "Score par répétition") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 25, hjust = 1))
+```
+
+```{r}
+#| label: tbl-stabilite-4-modeles
+#| echo: false
+
+scores_4_modeles %>%
+  dplyr::group_by(algo, metric) %>%
+  dplyr::summarise(moyenne = mean(value, na.rm = TRUE),
+                   ecart_type = sd(value, na.rm = TRUE),
+                   minimum = min(value, na.rm = TRUE),
+                   maximum = max(value, na.rm = TRUE),
+                   .groups = "drop") %>%
+  dplyr::mutate(dplyr::across(where(is.numeric), ~ round(.x, 3))) %>%
+  knitr::kable(caption = "Stabilité descriptive des quatre modèles sur les 20 répétitions")
+```
 
 ## 5.6 Comparaison appariée des modèles
 
-##### Comparaison appariée LASSO vs Ridge vs Random Forest (mêmes 20 couples entraînement/test)
+##### Comparaison appariée LASSO, Ridge, Random Forest et XGBoost (mêmes 20 couples entraînement/test)
 
 ```{r}
-#| label: fig-comparaison-3-modeles
-#| fig-cap: "Comparaison appariée LASSO (lambda.min) / Ridge (lambda.min) / Random Forest (hyperparamètres par défaut) : une ligne grise par sous-échantillon, point bleu = moyenne."
+#| label: fig-comparaison-4-modeles
+#| fig-cap: "Comparaison appariée de LASSO, Ridge, Random Forest et XGBoost sur les mêmes 20 tests : une ligne grise par sous-échantillon, point bleu = moyenne."
 #| fig-width: 10
 #| fig-height: 6
 #| echo: false
@@ -2164,9 +2656,10 @@ La dispersion entre les 20 sous-échantillons est représentée dans les résult
 comparaison <- dplyr::bind_rows(
   lasso_min %>% dplyr::transmute(subset, metric, value, algo = "LASSO"),
   ridge_min %>% dplyr::transmute(subset, metric, value, algo = "Ridge"),
-  rf_long   %>% dplyr::transmute(subset, metric, value, algo = "Random Forest")
+  rf_long   %>% dplyr::transmute(subset, metric, value, algo = "Random Forest"),
+  xgb_long  %>% dplyr::transmute(subset, metric, value, algo = "XGBoost")
 ) %>%
-  dplyr::mutate(algo = factor(algo, levels = c("LASSO", "Ridge", "Random Forest")))
+  dplyr::mutate(algo = factor(algo, levels = c("LASSO", "Ridge", "Random Forest", "XGBoost")))
 
 comparaison %>%
   dplyr::filter(metric %in% c("accuracy", "kap", "f_meas", "roc_auc")) %>%
@@ -2246,15 +2739,48 @@ comparaison %>%
 
 
 
+##### Comparaisons appariées avec XGBoost
+
+Pour chaque indicateur, on soustrait les scores obtenus sur **le même sous-échantillon**. Une différence positive signifie que XGBoost obtient un score plus élevé ; pour la log-loss, une différence négative représente au contraire une amélioration. Les écarts-types des différences sont descriptifs et ne constituent pas des erreurs standards indépendantes.
+
+```{r}
+#| label: tbl-comparaisons-paires-xgb
+#| echo: false
+
+comparaisons_xgb <- comparaison %>%
+  dplyr::filter(algo %in% c("LASSO", "Ridge", "Random Forest", "XGBoost")) %>%
+  tidyr::pivot_wider(id_cols = c(subset, metric), names_from = algo, values_from = value)
+
+paires_xgb <- c("LASSO", "Ridge", "Random Forest")
+comparaisons_xgb_resume <- dplyr::bind_rows(lapply(paires_xgb, function(reference) {
+  diff <- comparaisons_xgb[["XGBoost"]] - comparaisons_xgb[[reference]]
+  tibble::tibble(metric = comparaisons_xgb$metric, reference = reference, difference = diff) %>%
+    dplyr::group_by(reference, metric) %>%
+    dplyr::summarise(diff_moyenne = mean(difference, na.rm = TRUE),
+                     diff_sd = sd(difference, na.rm = TRUE),
+                     xgb_superieur_n = sum(difference > 0, na.rm = TRUE),
+                     tests_valides = sum(!is.na(difference)), .groups = "drop")
+}))
+
+comparaisons_xgb_resume %>%
+  dplyr::mutate(dplyr::across(c(diff_moyenne, diff_sd), ~ round(.x, 3))) %>%
+  knitr::kable(
+    col.names = c("Référence", "Métrique", "Différence moyenne (XGB - réf.)",
+                  "Écart-type des différences", "Tests XGB > réf.", "Tests valides"),
+    caption = "Comparaison appariée de XGBoost avec chacun des trois autres modèles"
+  )
+```
+
+
 ## 5.7 Limites méthodologiques
 
 ##### Synthèse et limites de l'évaluation
 
-Les évaluations précédentes distinguent trois dimensions complémentaires : **l'efficacité globale** (accuracy et Kappa), **la fiabilité de chaque classe** (matrice de confusion, sensibilité, précision et F1-score) et **la discrimination probabiliste** (ROC-AUC). L'accuracy seule ne permet pas d'établir si les sept types de couverture forestière sont correctement identifiés, compte tenu du déséquilibre marqué des classes du jeu de test. L'analyse par classe est donc indispensable pour déterminer les limites pratiques du LASSO dans un inventaire forestier.
+Les évaluations précédentes distinguent trois dimensions complémentaires : **l'efficacité globale** (accuracy et Kappa), **la fiabilité de chaque classe** (matrices de confusion, sensibilité, précision et F1-score) et **la discrimination probabiliste** (ROC-AUC), pour les quatre algorithmes. L'accuracy seule ne permet pas d'établir si les sept types de couverture forestière sont correctement identifiés, compte tenu du déséquilibre marqué des classes du jeu de test. L'analyse par classe est donc indispensable pour caractériser les limites pratiques de chaque modèle dans un inventaire forestier.
 
 Les 20 répétitions permettent d'apprécier la sensibilité des performances aux tirages train/test, mais ces répétitions ne sont pas indépendantes, puisque certaines observations reviennent dans plusieurs sous-échantillons. Les tests conservent une distribution proche de celle du jeu initial, tandis que l'apprentissage est équilibré par classe : ce choix favorise l'exposition du modèle aux classes minoritaires, mais peut modifier ses probabilités prédites. Enfin, les partitions étant aléatoires et non spatiales, elles ne démontrent pas à elles seules que le modèle se généraliserait correctement à des territoires géographiques entièrement nouveaux.
 
-La comparaison avec Ridge et Random Forest devra porter sur **les mêmes 20 couples entraînement/test** pour permettre une comparaison appariée pertinente des algorithmes. Les résultats des baselines entraînés sur 100 observations par classe, présentés plus haut, ne doivent pas être comparés directement à ceux du LASSO entraîné sur 2 000 observations par classe.
+Les comparaisons entre algorithmes sont réalisées sur **les mêmes 20 couples entraînement/test**, afin de permettre une comparaison appariée pertinente. Les résultats des baselines entraînés sur 100 observations par classe (annexe) ne doivent pas être comparés directement à ceux des quatre algorithmes entraînés sur 2 000 observations par classe. Random Forest et XGBoost utilisent des hyperparamètres fixés sans recherche systématique, contrairement à la sélection de lambda par validation croisée pour LASSO et Ridge.
 
 
 
@@ -2299,3 +2825,4 @@ Avec les hyperparamètres par défaut (`mtry` = `r rf_100_fit$params$mtry`, `min
 Robles-Guerrero, A., Saucedo-Anaya, T., González-Ramírez, E., & De la Rosa-Vargas, J. I. (2019). *Analysis of a multiclass classification problem by Lasso Logistic Regression and Singular Value Decomposition to identify sound patterns in queenless bee colonies*. Computers and Electronics in Agriculture, 159, 69–74. Voir notamment p. 71–72 (AUC par classe et séparation entraînement/test).
 
 Song, G., & Wang, Q. (2023). *Species classification from hyperspectral leaf information using machine learning approaches*. Ecological Informatics, 76, 102141. Voir notamment p. 4–5 (protocole de validation et métriques), p. 7 (figure 4 : accuracy et Kappa), et p. 9 (figures 5–6 : sensibilité, précision et F1-score par espèce).
+
