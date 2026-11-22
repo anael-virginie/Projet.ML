@@ -217,6 +217,9 @@ La question est de proposer des algorithmes d'apprentissage automatique pour pr�
 
 # 2. Comprendre les données
 
+## 2.0 Définition Écologique
+
+
 ## 2.1 Analyse exploratoire
 
 ### Variable binaire : soil_vars
