@@ -2,7 +2,9 @@
 title: "Analyse du jeu de données Covertype"
 author:
   - name: "Anaël Lenquette"
+    affiliation: "MASTER BEE MODE"
   - name: "Paul Laporte"
+    affiliation: "MASTER BEE MODE"
 date: today
 date-format: "D MMMM YYYY"
 lang: fr
@@ -28,6 +30,7 @@ editor:
   markdown:
     canonical: false
     wrap: 72
+bibliography: creferences.bib
 ---
 
 # 0. Importation et préparation des données
@@ -243,125 +246,380 @@ Retrouvez ci-dessous les fiches synthétiques des types de couverture forestièr
   .cov-description p {font-size:.9rem;line-height:1.5;}
   @media (max-width:700px) {.cov-content {grid-template-columns:1fr;} .cov-slide img,.cov-photo-placeholder{height:230px;}}
 </style>
+```
 
-<div class="cov-gallery" id="covertype-fiches">
-<label for="cov-selection"><strong>Choisissez un type de couverture forestière :</strong></label>
-<select id="cov-selection">
-  <option value="">-- Sélectionner --</option>
-  <option value="cov-1">1 - Épicéa / Sapin (Spruce/Fir)</option>
-  <option value="cov-2">2 - Pin tordu (Lodgepole Pine)</option>
-  <option value="cov-3">3 - Pin ponderosa (Ponderosa Pine)</option>
-  <option value="cov-4">4 - Peuplier / Saule (Cottonwood/Willow)</option>
-  <option value="cov-5">5 - Tremble (Aspen)</option>
-  <option value="cov-6">6 - Douglas (Douglas-fir)</option>
-  <option value="cov-7">7 - Krummholz</option>
-</select>
+::::::: {#covertype-fiches .cov-gallery}
 
-<div class="cov-fiche" id="cov-1"><div class="cov-content">
-  <div class="cov-carousel">
-    <div class="cov-slide is-active">
-      <img data-src="https://upload.wikimedia.org/wikipedia/commons/3/35/Subalpine_zone_on_the_Wilcox_Pass.jpg" alt="Paysage de forêt subalpine" loading="lazy">
-      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Subalpine_zone_on_the_Wilcox_Pass.jpg" target="_blank" rel="noopener">Source et crédits de la photographie</a></p>
-    </div>
-    <div class="cov-slide">
-      <img data-src="https://commons.wikimedia.org/wiki/Special:Redirect/file/Sitka_01.JPG" alt="Épicéa de Sitka" loading="lazy">
-      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Sitka_01.JPG" target="_blank" rel="noopener">Source et crédits de la photographie</a></p>
-    </div>
-    <div class="cov-slide">
-      <img data-src="https://commons.wikimedia.org/wiki/Special:Redirect/file/Picea_sitchensis_distribution_map.png" alt="Carte de répartition de l'épicéa de Sitka" loading="lazy">
-      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Picea_sitchensis_distribution_map.png" target="_blank" rel="noopener">Source et crédits de la carte</a></p>
-    </div>
-    <div class="cov-controls"><button type="button" class="cov-prev" aria-label="Image précédente">❮</button><span class="cov-counter">1 / 3</span><button type="button" class="cov-next" aria-label="Image suivante">❯</button></div>
-  </div>
-  <div class="cov-description"><h3>1 - Épicéa / Sapin <em>(Spruce/Fir)</em></h3><p>[Description à compléter]</p></div>
-</div></div>
+**Choisissez un type de couverture forestière :**
 
-<div class="cov-fiche" id="cov-2"><div class="cov-content">
-  <div class="cov-carousel">
-    <div class="cov-slide is-active">
-      <img data-src="https://upload.wikimedia.org/wikipedia/commons/6/6e/Lodgepole_pine_Yellowstone_1998_near_firehole.jpg" alt="Pins tordus à Yellowstone" loading="lazy">
-      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Lodgepole_pine_Yellowstone_1998_near_firehole.jpg" target="_blank" rel="noopener">Source et crédits de la photographie</a></p>
-    </div>
-    <div class="cov-slide">
-      <img data-src="https://upload.wikimedia.org/wikipedia/commons/7/7b/Pinus_contorta_8160.jpg" alt="Pin tordu (Pinus contorta)" loading="lazy">
-      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Pinus_contorta_8160.jpg" target="_blank" rel="noopener">Source et crédits de la photographie</a></p>
-    </div>
-    <div class="cov-slide">
-      <img data-src="https://upload.wikimedia.org/wikipedia/commons/f/f3/Pinus_contorta_subspecies_range_map_2.png" alt="Carte de répartition du pin tordu" loading="lazy">
-      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Pinus_contorta_subspecies_range_map_2.png" target="_blank" rel="noopener">Source et crédits de la carte</a></p>
-    </div>
-    <div class="cov-controls"><button type="button" class="cov-prev" aria-label="Image précédente">❮</button><span class="cov-counter">1 / 3</span><button type="button" class="cov-next" aria-label="Image suivante">❯</button></div>
-  </div>
-  <div class="cov-description"><h3>2 - Pin tordu <em>(Lodgepole Pine)</em></h3><p>[Description à compléter]</p></div>
-</div></div>
+:::::: {#cov-1 .cov-fiche}
 
-<div class="cov-fiche" id="cov-3"><div class="cov-content">
-  <div class="cov-carousel">
-    <div class="cov-slide is-active">
-      <img data-src="https://commons.wikimedia.org/wiki/Special:Redirect/file/Ponderosa_pine_bark_(68450).jpg" alt="Écorce du pin ponderosa" loading="lazy">
-      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Ponderosa_pine_bark_(68450).jpg" target="_blank" rel="noopener">Source et crédits de la photographie</a></p>
-    </div>
-    <div class="cov-slide">
-      <img data-src="https://commons.wikimedia.org/wiki/Special:Redirect/file/Pinus_ponderosa_15932.JPG" alt="Pin ponderosa" loading="lazy">
-      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Pinus_ponderosa_15932.JPG" target="_blank" rel="noopener">Source et crédits de la photographie</a></p>
-    </div>
-    <div class="cov-slide">
-      <img data-src="https://commons.wikimedia.org/wiki/Special:Redirect/file/Pinus_ponderosa_subspecies_range_map_1.gif" alt="Carte de répartition du pin ponderosa" loading="lazy">
-      <p class="cov-credit"><a href="https://commons.wikimedia.org/wiki/File:Pinus_ponderosa_subspecies_range_map_1.gif" target="_blank" rel="noopener">Source et crédits de la carte</a></p>
-    </div>
-    <div class="cov-controls"><button type="button" class="cov-prev" aria-label="Image précédente">❮</button><span class="cov-counter">1 / 3</span><button type="button" class="cov-next" aria-label="Image suivante">❯</button></div>
-  </div>
-  <div class="cov-description"><h3>3 - Pin ponderosa <em>(Ponderosa Pine)</em></h3><p>[Description à compléter]</p></div>
-</div></div>
+::::: {.cov-content}
 
-<div class="cov-fiche" id="cov-4"><div class="cov-content"><div class="cov-carousel"><div class="cov-photo-placeholder">Photographie à ajouter</div></div><div class="cov-description"><h3>4 - Peuplier / Saule <em>(Cottonwood/Willow)</em></h3><p>[Description à compléter]</p></div></div></div>
-<div class="cov-fiche" id="cov-5"><div class="cov-content"><div class="cov-carousel"><div class="cov-photo-placeholder">Photographie à ajouter</div></div><div class="cov-description"><h3>5 - Tremble <em>(Aspen)</em></h3><p>[Description à compléter]</p></div></div></div>
-<div class="cov-fiche" id="cov-6"><div class="cov-content"><div class="cov-carousel"><div class="cov-photo-placeholder">Photographie à ajouter</div></div><div class="cov-description"><h3>6 - Douglas <em>(Douglas-fir)</em></h3><p>[Description à compléter]</p></div></div></div>
-<div class="cov-fiche" id="cov-7"><div class="cov-content"><div class="cov-carousel"><div class="cov-photo-placeholder">Photographie à ajouter</div></div><div class="cov-description"><h3>7 - Krummholz</h3><p>[Description à compléter]</p></div></div></div>
+:::: {.cov-carousel}
 
-</div>
+::: {.cov-slide .is-active}
+
+![](https://upload.wikimedia.org/wikipedia/commons/3/35/Subalpine_zone_on_the_Wilcox_Pass.jpg){alt="Paysage de forêt subalpine" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Subalpine_zone_on_the_Wilcox_Pass.jpg){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://commons.wikimedia.org/wiki/Special:Redirect/file/Sitka_01.JPG){alt="Épicéa de Sitka" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Sitka_01.JPG){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://commons.wikimedia.org/wiki/Special:Redirect/file/Picea_sitchensis_distribution_map.png){alt="Carte de répartition de l'épicéa de Sitka" loading="lazy"}
+
+[Source et crédits de la carte](https://commons.wikimedia.org/wiki/File:Picea_sitchensis_distribution_map.png){.cov-credit}
+
+:::
+
+::::
+
+::: {.cov-description}
+
+**1 - Épicéa / Sapin *(Spruce/Fir)***
+
+[Description à compléter]
+
+:::
+
+:::::
+
+::::::
+
+:::::: {#cov-2 .cov-fiche}
+
+::::: {.cov-content}
+
+:::: {.cov-carousel}
+
+::: {.cov-slide .is-active}
+
+![](https://upload.wikimedia.org/wikipedia/commons/6/6e/Lodgepole_pine_Yellowstone_1998_near_firehole.jpg){alt="Pins tordus à Yellowstone" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Lodgepole_pine_Yellowstone_1998_near_firehole.jpg){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/7/7b/Pinus_contorta_8160.jpg){alt="Pin tordu (Pinus contorta)" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Pinus_contorta_8160.jpg){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/f/f3/Pinus_contorta_subspecies_range_map_2.png){alt="Carte de répartition du pin tordu" loading="lazy"}
+
+[Source et crédits de la carte](https://commons.wikimedia.org/wiki/File:Pinus_contorta_subspecies_range_map_2.png){.cov-credit}
+
+:::
+
+::::
+
+::: {.cov-description}
+
+**2 - Pin tordu *(Lodgepole Pine)***
+
+[Description à compléter]
+
+:::
+
+:::::
+
+::::::
+
+:::::: {#cov-3 .cov-fiche}
+
+::::: {.cov-content}
+
+:::: {.cov-carousel}
+
+::: {.cov-slide .is-active}
+
+![](https://commons.wikimedia.org/wiki/Special:Redirect/file/Ponderosa_pine_bark_%2868450%29.jpg){alt="Écorce du pin ponderosa" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Ponderosa_pine_bark_%2868450%29.jpg){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://commons.wikimedia.org/wiki/Special:Redirect/file/Pinus_ponderosa_15932.JPG){alt="Pin ponderosa" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Pinus_ponderosa_15932.JPG){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://commons.wikimedia.org/wiki/Special:Redirect/file/Pinus_ponderosa_subspecies_range_map_1.gif){alt="Carte de répartition du pin ponderosa" loading="lazy"}
+
+[Source et crédits de la carte](https://commons.wikimedia.org/wiki/File:Pinus_ponderosa_subspecies_range_map_1.gif){.cov-credit}
+
+:::
+
+::::
+
+::: {.cov-description}
+
+**3 - Pin ponderosa *(Ponderosa Pine)***
+
+[Description à compléter]
+
+:::
+
+:::::
+
+::::::
+
+:::::: {#cov-4 .cov-fiche}
+
+::::: {.cov-content}
+
+:::: {.cov-carousel}
+
+::: {.cov-slide .is-active}
+
+![](https://upload.wikimedia.org/wikipedia/commons/4/4d/Populus-maximowiczii.jpg){alt="Peuplier de Maximowicz (Populus maximowiczii)" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Populus-maximowiczii.jpg){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/a/aa/Peupleraie_%281%29.JPG){alt="Peupleraie" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Peupleraie_%281%29.JPG){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/a/a7/Salix_scouleriana_range_map_1.png){alt="Carte de répartition du saule de Scouler" loading="lazy"}
+
+[Source et crédits de la carte](https://commons.wikimedia.org/wiki/File:Salix_scouleriana_range_map_1.png){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/f/f9/Salix_scouleriana_UGA.jpg){alt="Saule de Scouler (Salix scouleriana)" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Salix_scouleriana_UGA.jpg){.cov-credit}
+
+:::
+
+::::
+
+::: {.cov-description}
+
+**4 - Peuplier / Saule *(Cottonwood/Willow)***
+
+Les deux premières images représentent respectivement un peuplier et une peupleraie. Les peupliers (*Populus*) constituent un genre d'arbres dont certaines espèces peuvent atteindre une très grande taille.
+
+Les troisième et quatrième images représentent respectivement l'aire de répartition et un spécimen du saule de Scouler (*Salix scouleriana*). Une saulaie est une formation végétale dominée par des saules (*Salix*).
+
+Les peupliers et les saules appartiennent à la même famille botanique, celle des Salicacées [@uci_salicaceae]. Ils sont fréquemment associés en raison de leurs préférences écologiques communes, notamment leur affinité pour les milieux humides, les berges des cours d'eau et les zones inondables [@floraveg_T11].
+
+De nombreuses espèces de ces deux genres sont pionnières et participent à la colonisation et à la formation des ripisylves, c'est-à-dire des formations végétales qui se développent le long des cours d'eau [@zoomnature_ripisylve].
+
+:::
+
+:::::
+
+::::::
+
+:::::: {#cov-5 .cov-fiche}
+
+::::: {.cov-content}
+
+:::: {.cov-carousel}
+
+::: {.cov-slide .is-active}
+
+![](https://upload.wikimedia.org/wikipedia/commons/8/8e/Populus_tremuloides_range_map_2.png){alt="Carte de répartition de Populus tremuloides" loading="lazy"}
+
+[Source et crédits de la carte](https://commons.wikimedia.org/wiki/File:Populus_tremuloides_range_map_2.png){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/7/77/2013-10-06_15_04_21_Aspens_during_autumn_along_the_Changing_Canyon_Nature_Trail_in_Lamoille_Canyon%2C_Nevada.jpg){alt="Trembles en automne au Nevada" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:2013-10-06_15_04_21_Aspens_during_autumn_along_the_Changing_Canyon_Nature_Trail_in_Lamoille_Canyon%2C_Nevada.jpg){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/d/db/Populus_grandidentata_range_map_2.png){alt="Carte de répartition de Populus grandidentata" loading="lazy"}
+
+[Source et crédits de la carte](https://commons.wikimedia.org/wiki/File:Populus_grandidentata_range_map_2.png){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/7/76/Populus_grandidentata_kz01.jpg){alt="Populus grandidentata" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Populus_grandidentata_kz01.jpg){.cov-credit}
+
+:::
+
+::::
+
+::: {.cov-description}
+
+**5 - Tremble *(Aspen)***
+
+Deux espèces indigènes sont présentes aux États-Unis : le quaking aspen (*Populus tremuloides*), illustré par les deux premières images, et le bigtooth aspen (*Populus grandidentata*), illustré par les deux suivantes.
+
+Ces deux espèces pionnières, à croissance rapide et très intolérantes à l’ombre, colonisent rapidement les terrains ouverts après une perturbation, comme un incendie de forêt ou une coupe [@usfs_quaking_aspen; @usfs_bigtooth_aspen].
+
+La première espèce (*Populus tremuloides*) est l’arbre indigène le plus largement répandu en Amérique du Nord. Elle s’adapte à une grande variété de sols et de climats, de l’Alaska et du Canada jusqu’au nord-est et à l’ouest des États-Unis, notamment dans les montagnes Rocheuses, et jusqu’au Mexique [@usfs_quaking_aspen].
+
+La seconde espèce (*Populus grandidentata*) présente une répartition plus restreinte, principalement dans le nord-est et le Midwest des États-Unis ainsi que dans le sud-est du Canada, où elle préfère les sols sableux et bien drainés [@usfs_bigtooth_aspen].
+
+:::
+
+:::::
+
+::::::
+
+:::::: {#cov-6 .cov-fiche}
+
+::::: {.cov-content}
+
+:::: {.cov-carousel}
+
+::: {.cov-slide .is-active}
+
+![](https://upload.wikimedia.org/wikipedia/commons/8/85/Pseudotsuga_menziesii_levila.png){alt="Carte de répartition du Douglas" loading="lazy"}
+
+[Source et crédits de la carte](https://commons.wikimedia.org/wiki/File:Pseudotsuga_menziesii_levila.png){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/e/ef/Pseudotsuga_menziesii_7971.JPG){alt="Pseudotsuga menziesii" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Pseudotsuga_menziesii_7971.JPG){.cov-credit}
+
+:::
+
+::::
+
+::: {.cov-description}
+
+**6 - Douglas *(Douglas-fir)***
+
+Le Douglas (*Pseudotsuga menziesii*), représenté en vert sur la carte, est un conifère de très grande taille originaire de l’ouest de l’Amérique du Nord. Il se développe préférentiellement sur des sols profonds, aérés et bien drainés.
+
+On distingue deux variétés, *Pseudotsuga menziesii* var. *menziesii* et *Pseudotsuga menziesii* var. *glauca*, dont les exigences écologiques diffèrent notamment en matière de drainage, d’acidité et de régime hydrique [@usfs_douglas_fir; @usfs_feis_douglas].
+
+:::
+
+:::::
+
+::::::
+
+:::::: {#cov-7 .cov-fiche}
+
+::::: {.cov-content}
+
+:::: {.cov-carousel}
+
+::: {.cov-slide .is-active}
+
+![](https://upload.wikimedia.org/wikipedia/commons/d/d7/Pinus_albicaulis_7872.JPG){alt="Pinus albicaulis" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Pinus_albicaulis_7872.JPG){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/7/71/Silhouettes_of_wind_sculpted_Krumholz_trees.jpg){alt="Arbres déformés par le vent" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Silhouettes_of_wind_sculpted_Krumholz_trees.jpg){.cov-credit}
+
+:::
+
+::::
+
+::: {.cov-description}
+
+**7 - Krummholz**
+
+Le krummholz est une formation végétale rabougrie et tortueuse, caractéristique des zones de transition subalpines et subarctiques de l’hémisphère Nord. Cette morphologie résulte de l’adaptation des conifères et des feuillus à des conditions environnementales extrêmes.
+
+Le krummholz ne correspond pas à une espèce unique. Il peut être composé de diverses espèces, telles que *Abies balsamea*, *Picea mariana*, *Picea engelmannii* ou *Pinus albicaulis*. Les exigences écologiques varient donc selon les espèces et les régions.
+
+[@nynhp_krummholz ; @wiki_krummholz]
+
+:::
+
+:::::
+
+::::::
+
+:::::::
+
+```{=html}
 <script>
 (function () {
-  const root = document.getElementById('covertype-fiches');
-  if (!root || root.dataset.ready === 'true') return;
-  root.dataset.ready = 'true';
-  const select = root.querySelector('#cov-selection');
-  const fiches = Array.from(root.querySelectorAll('.cov-fiche'));
-
-  function showImage(slider, index) {
-    const slides = Array.from(slider.querySelectorAll('.cov-slide'));
-    if (!slides.length) return;
-    const i = (index + slides.length) % slides.length;
-    slides.forEach((slide, k) => {
-      slide.classList.toggle('is-active', k === i);
-      if (k === i) {
-        const img = slide.querySelector('img[data-src]');
-        if (img && !img.getAttribute('src')) img.setAttribute('src', img.dataset.src);
+  function init() {
+    const root = document.getElementById('covertype-fiches');
+    if (!root || root.dataset.ready) return;
+    root.dataset.ready = 'true';
+    const fiches = Array.from(root.querySelectorAll('.cov-fiche'));
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', 'Choisissez un type de couverture forestière');
+    select.add(new Option('-- Sélectionner --', ''));
+    fiches.forEach(fiche => {
+      select.add(new Option(fiche.querySelector('.cov-description').textContent.trim().split('\n')[0], fiche.id));
+      const slider = fiche.querySelector('.cov-carousel');
+      const slides = Array.from(slider.querySelectorAll('.cov-slide'));
+      if (!slides.length) return;
+      let index = 0;
+      const controls = document.createElement('div');
+      controls.className = 'cov-controls';
+      const prev = document.createElement('button'), next = document.createElement('button'), counter = document.createElement('span');
+      prev.type = next.type = 'button';
+      prev.textContent = '❮'; next.textContent = '❯';
+      prev.setAttribute('aria-label', 'Image précédente'); next.setAttribute('aria-label', 'Image suivante');
+      counter.className = 'cov-counter';
+      function show(i) {
+        index = (i + slides.length) % slides.length;
+        slides.forEach((slide, k) => slide.classList.toggle('is-active', k === index));
+        counter.textContent = `${index + 1} / ${slides.length}`;
       }
+      prev.onclick = () => show(index - 1); next.onclick = () => show(index + 1);
+      controls.append(prev, counter, next); slider.append(controls); show(0);
     });
-    slider.dataset.index = String(i);
-    const counter = slider.querySelector('.cov-counter');
-    if (counter) counter.textContent = `${i + 1} / ${slides.length}`;
+    root.insertBefore(select, fiches[0]);
+    select.addEventListener('change', () => fiches.forEach(f => f.classList.toggle('is-active', f.id === select.value)));
   }
-
-  root.querySelectorAll('.cov-carousel').forEach(slider => {
-    const slides = slider.querySelectorAll('.cov-slide');
-    if (!slides.length) return;
-    slider.querySelector('.cov-prev')?.addEventListener('click', () => showImage(slider, Number(slider.dataset.index || 0) - 1));
-    slider.querySelector('.cov-next')?.addEventListener('click', () => showImage(slider, Number(slider.dataset.index || 0) + 1));
-  });
-
-  select.addEventListener('change', () => {
-    fiches.forEach(fiche => fiche.classList.toggle('is-active', fiche.id === select.value));
-    const active = fiches.find(fiche => fiche.id === select.value);
-    if (active) {
-      const carousel = active.querySelector('.cov-carousel');
-      if (carousel) showImage(carousel, Number(carousel.dataset.index || 0));
-    }
-  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
 </script>
 ```
+
 
 
 
