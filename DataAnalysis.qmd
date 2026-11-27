@@ -1123,10 +1123,8 @@ stopifnot(length(predictors) == 54, !("row_id" %in% predictors))
 
 Les jeux d'entraînement sont équilibrés (même effectif par classe). Les jeux de test sont équilibrés conservent la distribution naturelle des classes pour les 20 sous-échantillons complets. Nous avons donc retenu : 
 
-- pour les classes prédites, les métriques suivantes : `r paste(class_metrics, collapse = ", ")`. La précision, le rappel et le F1-score sont macro-moyennés pour donner autant de poids à chaque classe ; l'accuracy et le Kappa sont des mesures globales et ne sont pas macro-moyennés ; 
-- pour les probabilités prédites, `r paste(probability_metrics, collapse = ", ")`. L'accuracy et le Kappa restent sensibles à la distribution du test (dominée par les classes 1 et 2 dans le cas non équilibré), et la log-loss est calculée avec des probabilités estimées sous des *priors* uniformes (train équilibré) : ces métriques ne sont donc pas directement comparables entre le baseline équilibré et le test à distribution naturelle.
-
-[^1]: Pour les métriques macro (précision, rappel et F1-score), la mesure est calculée classe par classe puis moyennée sans pondération par la fréquence. L'accuracy et le Kappa restent des métriques globales.
+- pour les classes prédites, les métriques suivantes : `r paste(class_metrics, collapse = ", ")`.^[ Pour les métriques macro (précision, rappel et F1-score), la mesure est calculée classe par classe puis moyennée sans pondération par la fréquence. L'accuracy et le Kappa restent des métriques globales.]
+- pour les probabilités prédites, `r paste(probability_metrics, collapse = ", ")`. 
 
 Nous avons décidé de calculer toutes ces métriques pour avoir un évantail de métriques a choisir pour les analyses suivantes.
 
@@ -1206,9 +1204,10 @@ kappa_label <- function(k) {
 
 ### Préparation commune du jeu baseline
 
-#### Construction du jeu baseline de 100 observations par classe
+#### Construction du jeu baseline de 100 observations par classe {#sec-baseline-creation}
+Pour commencer nous creons un petit sous-jeux de données pour réaliser des test permettant d'évaluer si les fonctiosn créer marchent correctement. 
 
-On prend dans le premier `covtype_subset` 100 lignes par classe pour l'entraînement. Le jeu de test conserve la **distribution naturelle** des classes (détail après les vérifications ci-dessous).
+On prend dans le premier `covtype_subset` 100 lignes par classe pour l'entraînement. Le jeu de test conserve la **distribution naturelle** des classes (détail après les vérifications ci-dessous)
 
 ```{r}
 
@@ -1272,11 +1271,13 @@ data.frame(
 n_test_100 <- nrow(covtype_subset_100_test)
 ```
 
-On prend dans le premier `covtype_subset` 100 lignes par classe pour l'entraînement. Comme pour les 20 sous-échantillons de 2000, le jeu de test conserve la **distribution naturelle** des classes (déséquilibrée), mais sur un petit effectif (`r n_test_100` observations, soit 20 % de la taille du train de 700, tirées de façon stratifiée proportionnelle dans le test du sous-échantillon 1 ; au moins une observation par classe) et les variables topographiques sont standardisées avec la moyenne et l'écart-type du train de 100 uniquement. LASSO, Ridge et Random Forest utilisent **exactement les mêmes** jeux `covtype_subset_100_train` / `covtype_subset_100_test`.
+### Création des fonctions et test sur bseline 
+Pour chaque modèle étudié, une fonction dédiée a été créée afin d'assurer la reproductibilité et la répétabilité de notre étude. Ainsi chaque fonction crée  inclue une vérification des ajustements successifs donnent bien le même modèle (même hash, même nombre de hilos, mêmes hyperparamètres, mêmes prédictions). Chacune de ces fonctions a ensuite été testée sur le jeu de données baseline (@sec-baseline-creation).
 
-### LASSO
+#### LASSO
+Le modèle Lasso permet de réaliser une sélection automatique des variables tout en régularisant les coefficients afin d'éviter le surapprentissage. Celui-ci a été ajusté avec `glmnet` (`alpha = 1`) employants `cv.glmnet`. 
 
-#### Fonctions du modèle
+##### Fonctions du modèle
 
 ```{r}
 # ---------- Ajustement du LASSO multinomial ----------
@@ -1425,8 +1426,8 @@ n_selected_vars <- function(cv_model, lambda) {
 }
 ```
 
-#### Test baseline (modèle et prédictions)
-
+##### Test baseline 
+Test validé !
 ```{r}
 outdir <- "results.objects"
 
@@ -1452,7 +1453,7 @@ baseline_metrics
 
 ### Ridge
 
-Le Ridge est ajusté avec `glmnet` (`alpha = 0`), exactement comme le LASSO (même `cv.glmnet`, mêmes folds grâce à la même graine, mêmes jeux train/test). Seule la pénalité change (L2 au lieu de L1) : le Ridge rétrécit tous les coefficients sans jamais les annuler, il ne réalise donc **aucune sélection de variables**. Comme pour le Random Forest, on vérifie que deux ajustements successifs donnent bien le même modèle (même hash, même nombre de hilos, mêmes hyperparamètres, mêmes prédictions). Pour `cv.glmnet`, le « nombre de hilos » correspond au nombre de workers `doParallel` enregistrés (1 en mode séquentiel).
+Le Ridge est ajusté avec `glmnet` (`alpha = 0`), exactement comme le LASSO (même `cv.glmnet`, mêmes folds grâce à la même graine, mêmes jeux train/test). Seule la pénalité change (L2 au lieu de L1) : le Ridge rétrécit tous les coefficients sans jamais les annuler, il ne réalise donc **aucune sélection de variables**.
 
 #### Fonctions du modèle
 
@@ -1618,7 +1619,7 @@ ridge_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
 ```
 
 #### Test baseline (modèle et prédictions)
-
+Test validé !
 ```{r}
 outdir <- "results.objects"
 
@@ -1665,7 +1666,9 @@ stopifnot(
 
 ### Random Forest
 
-Le Random Forest est ajusté **sans aucun tuning** (ni validation croisée, ni grille d'hyperparamètres), aussi bien pour le baseline de 100 que pour les 20 sous-échantillons : `mtry` et `min_n` ne sont pas spécifiés, ce sont donc les valeurs par défaut de `ranger` qui s'appliquent (`mtry` = racine carrée du nombre de prédicteurs, soit 7 ; `min.node.size` = 10 en mode probabilités), avec 500 arbres. Les mêmes fonctions sont utilisées pour le baseline et pour les 20 sous-échantillons.
+Le Random Forest est ajusté sans optimisation des hyperparamètres (ni validation croisée, ni recherche sur une grille de paramètres). Les valeurs par défaut de ranger sont conservées pour mtry (racine carrée du nombre de prédicteurs, soit 7) et min.node.size (10 en mode classification probabiliste), tandis que le nombre d'arbres est fixé à 500.
+
+Ce choix méthodologique repose sur le fait que, selon la littérature scientifique, le Random Forest peut obtenir des performances prédictives satisfaisantes sans optimisation systématique des hyperparamètres (@probst2019rfhyperparameters). Dans notre étude, l'utilisation des paramètres par défaut permet ainsi de limiter le coût computationnel tout en évaluant les performances du modèle sur les 20 subset.
 
 #### Fonctions du modèle
 
@@ -1808,7 +1811,7 @@ rf_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
 ```
 
 #### Test baseline (modèle et prédictions)
-
+Test validé !
 ```{r}
 outdir <- "results.objects"
 
@@ -1853,6 +1856,11 @@ stopifnot(
 ```
 
 ### XGBoost
+Le modèle XGBoost (Extreme Gradient Boosting) est un algorithme d'apprentissage automatique qui combine des arbres de décision de façon séquentielle, où chaque nouvel arbre corrige les erreurs commises précédemment. Cette approche de *gradient boosting* intègre une régularisation qui limite le surapprentissage.
+
+Celui-ci est ajusté sans optimisation systématique des hyperparamètres (ni validation croisée, ni recherche sur une grille de paramètres), afin de conserver une procédure comparable à celle du Random Forest et de limiter le coût computationnel des vingt répétitions. Les valeurs des hyperparamètres on était fixés selon les régalges de référence utilisé dans l'implémentation de `parsnip`et `xgboost`.
+
+
 
 #### Fonctions du modèle
 
@@ -1982,7 +1990,7 @@ xgb_same_model <- rf_same_model
 ```
 
 #### Test baseline (modèle et prédictions)
-
+Test validé! 
 ```{r}
 outdir <- "results.objects"
 
@@ -2901,21 +2909,19 @@ ggplot(resume_global_4, aes(metric, moyenne, fill = algo)) +
 - La comparaison a été conduite sur les mêmes vingt découpages train/test pour les quatre algorithmes, ce qui facilite une lecture cohérente de leurs différences de performance. L'utilisation de plusieurs métriques permet de ne pas limiter le diagnostic à l'accuracy, particulièrement sensible à la composition du jeu de test.
 - Le contraste entre rappel et précision montre que l'évaluation doit rester multiclasse : un modèle peut détecter une catégorie avec un rappel élevé tout en attribuant à tort de nombreuses observations à cette même catégorie. Les matrices de confusion, les F1-scores par classe et les ROC apportent donc des informations complémentaires.
 - Dans le cadre précis de ces données, des prédicteurs et des réglages utilisés, le Random Forest fournit le compromis global le plus favorable. Ce résultat porte sur les procédures effectivement comparées et ne prouve pas une supériorité générale de la famille Random Forest.
-- La réutilisation des modèles enregistrés permet de reproduire les analyses sans réentraînement, mais la comparabilité des résultats reste conditionnée au maintien du même jeu de données et des mêmes découpages. Le mode `ignore.rds.check.force` contourne les contrôles de correspondance des fichiers et ne doit pas être interprété comme une validation de leur cohérence.
 
 [ADDED TEXT]
 
 Les 20 répétitions partagent certaines observations : leur dispersion est descriptive et les scores ne doivent pas être traités comme 20 observations indépendantes pour construire un test naïf. Les jeux d'entraînement sont équilibrés entre classes, contrairement aux jeux de test, ce qui peut affecter la précision par classe et la calibration des probabilités.
 
-La sélection de `lambda.min` est effectuée par validation croisée sur les données d'entraînement pour LASSO et Ridge, alors que Random Forest et XGBoost utilisent des configurations fixes sans recherche systématique. La comparaison porte donc sur les **procédures étudiées**, et non sur les meilleurs hyperparamètres possibles de chaque famille. Les tests baseline de 100 observations par classe sont distincts du protocole principal.
+La sélection de `lambda.min` est effectuée par validation croisée sur les données d'entraînement pour LASSO et Ridge, alors que Random Forest et XGBoost utilisent des configurations fixes sans recherche systématique. La comparaison porte donc sur les **procédures étudiées**, et non sur les meilleurs hyperparamètres possibles de chaque famille. 
 
 # Conclusion Écologique
 
 - Les résultats montrent que les sept catégories de couverture forestière ne présentent pas la même facilité de discrimination à partir des variables topographiques et pédologiques du jeu Covertype. Les classes 4 et 7 sont notamment très bien détectées par les modèles arborés, tandis que les classes 1 et 2 restent plus fréquemment confondues.
-- Les confusions récurrentes entre les classes 1 (Épicéa/Sapin) et 2 (Pin tordu), ainsi qu'entre les classes 3 (Pin ponderosa) et 6 (Douglas), sont compatibles avec un chevauchement de leurs conditions environnementales. Toutefois, les matrices ne permettent pas, à elles seules, d'établir la cause écologique de ces erreurs.
-- L'amélioration apportée par Random Forest et XGBoost suggère que les relations entre les caractéristiques du terrain et les classes de végétation ne sont pas entièrement décrites par les frontières de décision des modèles linéaires pénalisés utilisés ici. Cette observation statistique ne démontre pas à elle seule un mécanisme écologique particulier.
+- Les confusions récurrentes entre les classes 1 (Épicéa/Sapin) et 2 (Pin tordu), ainsi qu'entre les classes 3 (Pin ponderosa) et 6 (Douglas), sont compatibles avec un chevauchement de leurs conditions environnementales. 
+- L'amélioration apportée par Random Forest et XGBoost suggère que les relations entre les caractéristiques du terrain et les classes de végétation ne sont pas entièrement décrites par des modèles linéaires pénalisés comme Lasso et Ridge.
 - Pour les classes minoritaires, un rappel élevé accompagné d'une faible précision invite à la prudence dans un contexte d'inventaire : une bonne détection des zones réellement occupées par une couverture peut s'accompagner d'une surestimation des surfaces attribuées à cette catégorie.
-- Enfin, ce jeu de données repose sur des variables cartographiques et ne comporte pas de mesures directes de la composition floristique ou de télédétection. Une validation écologique supplémentaire, idéalement sur des sites indépendants et avec des observations de terrain, serait nécessaire avant d'extrapoler ces performances à d'autres régions ou périodes.
 
 [ADDED TEXT]
 
