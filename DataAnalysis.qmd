@@ -2399,6 +2399,7 @@ Les analyses reposent sur les **20 mêmes couples entraînement/test** pour LASS
 
 ```{r}
 #| label: fig-stabilite-4-modeles
+#| fig-dpi: 120
 #| fig-cap: "Stabilité des scores sur les 20 répétitions : boîtes à moustaches et observations individuelles des quatre modèles."
 #| fig-width: 12
 #| fig-height: 7
@@ -2536,6 +2537,7 @@ La classe 5 illustre le contraste entre un rappel élevé et une faible précisi
 
 ```{r}
 #| label: fig-matrices-lasso
+#| fig-dpi: 120
 #| fig-cap: "Matrices de confusion du LASSO, normalisées par classe réelle (gauche) et classe prédite (droite), moyennes ± écarts-types sur 20 tests."
 #| fig-width: 14
 #| fig-height: 5.7
@@ -2549,6 +2551,7 @@ tracer_matrices_cote_a_cote("LASSO")
 
 ```{r}
 #| label: fig-matrices-ridge
+#| fig-dpi: 120
 #| fig-cap: "Matrices de confusion du Ridge, normalisées par classe réelle (gauche) et classe prédite (droite), moyennes ± écarts-types sur 20 tests."
 #| fig-width: 14
 #| fig-height: 5.7
@@ -2562,6 +2565,7 @@ tracer_matrices_cote_a_cote("Ridge")
 
 ```{r}
 #| label: fig-matrices-rf
+#| fig-dpi: 120
 #| fig-cap: "Matrices de confusion du Random Forest, normalisées par classe réelle (gauche) et classe prédite (droite), moyennes ± écarts-types sur 20 tests."
 #| fig-width: 14
 #| fig-height: 5.7
@@ -2575,6 +2579,7 @@ tracer_matrices_cote_a_cote("Random Forest")
 
 ```{r}
 #| label: fig-matrices-xgb
+#| fig-dpi: 120
 #| fig-cap: "Matrices de confusion du XGBoost, normalisées par classe réelle (gauche) et classe prédite (droite), moyennes ± écarts-types sur 20 tests."
 #| fig-width: 14
 #| fig-height: 5.7
@@ -2728,6 +2733,7 @@ Enfin, le Random Forest présente globalement les meilleures performances de dis
 
 ```{r}
 #| label: fig-roc-4-modeles-grille
+#| fig-dpi: 120
 #| fig-cap: "Courbes ROC one-vs-rest : LASSO, Ridge, Random Forest et XGBoost."
 #| layout-ncol: 2
 #| fig-width: 7
@@ -2749,6 +2755,7 @@ Le graphique suivant **synthétise les analyses séparées des matrices de confu
 
 ```{r}
 #| label: fig-precision-rappel-f1-4-modeles
+#| fig-dpi: 120
 #| fig-cap: "Rappel, précision et F1-score par classe et modèle : moyennes et écarts-types sur 20 répétitions."
 #| fig-width: 11
 #| fig-height: 12
@@ -2807,6 +2814,7 @@ Le modèle retenu doit être justifié en privilégiant explicitement une métri
 
 ```{r}
 #| label: fig-comparaison-moyennes-quatre-modeles
+#| fig-dpi: 120
 #| fig-cap: "Performances moyennes (sur 20 tests) par algorithme et métrique, toutes classes confondues ; barres = ± 1 écart-type descriptif."
 #| fig-width: 12
 #| fig-height: 8
