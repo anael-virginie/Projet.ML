@@ -5,9 +5,7 @@
 *_files/
 old.results.objects.ignoreresults.objects.zip
 DataAnalysis_cache/
-
-DataAnalysis_cache/
-results.objects/
 *.rdb
 *.rdx
-*.rds
+results.objects/*
+!results.objects/*.rds
