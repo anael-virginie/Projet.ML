@@ -4,3 +4,4 @@
 *.html
 *_files/
 old.results.objects.ignoreresults.objects.zip
+DataAnalysis_cache/

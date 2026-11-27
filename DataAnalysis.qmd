@@ -2,12 +2,22 @@
 title: "Analyse du jeu de données Covertype"
 author:
   - name: "Anaël Lenquette"
+    affiliation: "MASTER BEE MODE"
   - name: "Paul Laporte"
+    affiliation: "MASTER BEE MODE"
 date: today
 date-format: "D MMMM YYYY"
 lang: fr
 number-sections: true
 number-depth: 6
+fig-width: 11
+fig-height: 7
+fig-dpi: 300
+fig-align: center
+crossref:
+  fig-prefix: Figure
+  tbl-prefix: Tableau
+  sec-prefix: Section
 format:
   html:
     lightbox: auto
@@ -28,11 +38,12 @@ editor:
   markdown:
     canonical: false
     wrap: 72
+bibliography: creferences.bib
 ---
 
-# 0. Importation et préparation des données
+# Importation et préparation des données
 
-## 0.1 Chargement des packages
+## Chargement des packages
 
 ```{r}
 #| message: false
@@ -112,14 +123,52 @@ compute_or_load <- function(object_name,
 }
 ```
 
-## 0.2 Documentation du jeu de données
+## Configuration graphique globale
+
+```{r}
+#| label: configuration-graphique
+#| echo: false
+couleurs_cover <- c("1" = "#1B5E20", "2" = "#66A61E", "3" = "#D99A32",
+                    "4" = "#56B4E9", "5" = "#E6C229", "6" = "#A65628", "7" = "#8073AC")
+couleurs_modeles <- c("LASSO" = "#0072B2", "Ridge" = "#E69F00",
+                      "Random Forest" = "#009E73", "XGBoost" = "#CC79A7")
+couleurs_metriques <- c("Rappel" = "#0072B2", "Précision" = "#D55E00", "F1-score" = "#009E73")
+couleur_neutre <- "#64748B"
+couleur_matrice <- "#08519C"
+couleur_hasard <- "#B22222"
+couleurs_contribution <- c("#00AFBB", "#E7B800", "#FC4E07")
+taille_base <- 14
+taille_titre <- 18
+taille_sous_titre <- 14
+taille_titre_axes <- 15
+taille_axes <- 13
+taille_legende <- 13
+taille_facettes <- 15
+taille_caption <- 11
+taille_annotations <- 4.5
+taille_cellules <- 3.2
+taille_axes_denses <- 10
+theme_rapport <- theme_minimal(base_size = taille_base) +
+  theme(plot.title = element_text(size = taille_titre, face = "bold"),
+        plot.subtitle = element_text(size = taille_sous_titre),
+        axis.title = element_text(size = taille_titre_axes),
+        axis.text = element_text(size = taille_axes, colour = "black"),
+        legend.title = element_text(size = taille_legende, face = "bold"),
+        legend.text = element_text(size = taille_legende),
+        strip.text = element_text(size = taille_facettes, face = "bold"),
+        plot.caption = element_text(size = taille_caption),
+        legend.position = "bottom", panel.grid.minor = element_blank())
+theme_set(theme_rapport)
+```
+
+## Documentation du jeu de données
 
 ```{r}
 info_lines <- readLines("data/covtype.info")
 #head(info_lines, 30)
 ```
 
-## 0.3 Importation et nomenclature des variables
+## Importation et nomenclature des variables
 
 ```{r}
 covtype <- fread("data/covtype.data.gz", header = FALSE)
@@ -162,6 +211,46 @@ colnames(covtype) <- c(
 
 # Variable cible = variable qualitative à 7 classes
 covtype[, Cover_Type := factor(Cover_Type)]
+
+# ---------- Dictionnaires de libellés pour les graphiques ----------
+# Les valeurs et les noms internes restent inchangés pour la modélisation.
+# Les étiquettes ne servent qu'à l'affichage.
+cover_names <- c(
+  "1" = "Épicéa/Sapin",
+  "2" = "Pin tordu",
+  "3" = "Pin ponderosa",
+  "4" = "Peuplier/Saule",
+  "5" = "Tremble",
+  "6" = "Douglas",
+  "7" = "Arbres rabougris (Krummholz)"
+)
+cover_labels <- setNames(
+  paste0(names(cover_names), "-", cover_names), names(cover_names)
+)
+# Version compacte destinée aux facettes petites (p. ex. sept ROC par modèle).
+cover_labels_courts <- c(
+  "1" = "1-Épicéa/Sapin", "2" = "2-Pin tordu",
+  "3" = "3-Pin ponderosa", "4" = "4-Peuplier/Saule",
+  "5" = "5-Tremble", "6" = "6-Douglas",
+  "7" = "7-Rabougris"
+)
+
+variable_labels <- c(
+  Elevation = "Élévation", Aspect = "Orientation", Slope = "Pente",
+  Horizontal_Distance_To_Hydrology = "Dist. hydro. horiz.",
+  Vertical_Distance_To_Hydrology = "Dist. hydro. vert.",
+  Horizontal_Distance_To_Roadways = "Dist. routes",
+  Hillshade_9am = "Ombrage 9 h", Hillshade_Noon = "Ombrage midi",
+  Hillshade_3pm = "Ombrage 15 h",
+  Horizontal_Distance_To_Fire_Points = "Dist. points de feu"
+)
+variable_labels <- c(
+  variable_labels,
+  setNames(paste0("Zone ", 1:4), paste0("Wilderness_Area_", 1:4)),
+  setNames(paste0("Sol ", 1:40), paste0("Soil_Type_", 1:40))
+)
+# Les vecteurs nommés sont utilisables dans ggplot2 avec labels = ...
+# et pour les facettes avec labeller = ggplot2::as_labeller(...).
 ```
 
 Les variables sont réparties en quatre groupes :
@@ -171,13 +260,422 @@ Les variables sont réparties en quatre groupes :
 - `r length(soil_vars)` variables binaires correspondant aux types de sols ;
 - `Cover_Type`, la variable à expliquer.
 
-# 1. Poser le problème
+# Poser le problème
 
 La question est de proposer des algorithmes d'apprentissage automatique pour prédire le type de couverture forestière (`Cover_Type`) à partir de variables cartographiques uniquement (pas de données de télédétection). Il s'agit d'un problème de classification multiclasse (7 classes).
 
-# 2. Comprendre les données
+# Comprendre les données
 
-## 2.1 Analyse exploratoire
+## Définition écologique
+### Fiches des couvertures forestières
+
+Retrouvez ci-dessous les fiches synthétiques des types de couverture forestière analysés. Choisissez un type pour consulter ses images et compléter sa description.
+
+```{=html}
+<style>
+  .cov-gallery {border:1px solid #ddd;border-radius:8px;padding:1rem;margin:1rem 0;}
+  .cov-gallery select {max-width:100%;padding:.45rem;margin:.65rem 0 1rem;font-size:1rem;}
+  .cov-fiche {display:none;}
+  .cov-fiche.is-active {display:block;}
+  .cov-content {display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:1.5rem;align-items:start;}
+  .cov-carousel {width:100%;min-width:0;}
+  .cov-slide {display:none;}
+  .cov-slide.is-active {display:block;}
+  .cov-slide img {display:block;width:100%;height:245px;object-fit:contain;border-radius:6px;background:rgba(127,127,127,.07);}
+  .cov-photo-placeholder {height:245px;border:1px dashed #aaa;border-radius:6px;display:flex;align-items:center;justify-content:center;text-align:center;color:#777;padding:1rem;}
+  .cov-credit {font-size:.75rem;color:#666;margin:.4rem 0;line-height:1.35;}
+  .cov-controls {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:.45rem;}
+  .cov-controls button {border:1px solid #aaa;background:transparent;border-radius:5px;padding:.3rem .7rem;cursor:pointer;}
+  .cov-controls button:disabled {opacity:.5;cursor:default;}
+  .cov-counter {font-size:.85rem;font-variant-numeric:tabular-nums;}
+  .cov-description h3 {margin:0 0 .5rem;font-size:1.1rem;}
+  .cov-description p {font-size:.9rem;line-height:1.5;}
+  @media (max-width:700px) {.cov-content {grid-template-columns:1fr;} .cov-slide img,.cov-photo-placeholder{height:230px;}}
+</style>
+```
+
+::::::: {#covertype-fiches .cov-gallery}
+
+**Choisissez un type de couverture forestière :**
+
+:::::: {#cov-1 .cov-fiche}
+
+::::: {.cov-content}
+
+:::: {.cov-carousel}
+
+::: {.cov-slide .is-active}
+
+![](https://upload.wikimedia.org/wikipedia/commons/3/35/Subalpine_zone_on_the_Wilcox_Pass.jpg){alt="Paysage de forêt subalpine" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Subalpine_zone_on_the_Wilcox_Pass.jpg){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://commons.wikimedia.org/wiki/Special:Redirect/file/Sitka_01.JPG){alt="Épicéa de Sitka" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Sitka_01.JPG){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://commons.wikimedia.org/wiki/Special:Redirect/file/Picea_sitchensis_distribution_map.png){alt="Carte de répartition de l'épicéa de Sitka" loading="lazy"}
+
+[Source et crédits de la carte](https://commons.wikimedia.org/wiki/File:Picea_sitchensis_distribution_map.png){.cov-credit}
+
+:::
+
+::::
+
+::: {.cov-description}
+
+**1 - Épicéa / Sapin *(Spruce/Fir)***
+
+Dans les montagnes Rocheuses du Colorado, cette couverture correspond principalement aux peuplements subalpins dominés par l’épicéa d’Engelmann (*Picea engelmannii*) et le sapin subalpin (*Abies lasiocarpa*). Ces conifères sont associés aux altitudes élevées, aux températures fraîches et à une saison de croissance courte. L’épicéa de Sitka illustré dans la galerie est un exemple du genre *Picea*, et non l’espèce caractéristique du Colorado.
+
+Source de référence : [USDA Forest Service – Silvics of North America](https://www.srs.fs.usda.gov/pubs/misc/ag_654/table_of_contents.htm).
+
+:::
+
+:::::
+
+::::::
+
+:::::: {#cov-2 .cov-fiche}
+
+::::: {.cov-content}
+
+:::: {.cov-carousel}
+
+::: {.cov-slide .is-active}
+
+![](https://upload.wikimedia.org/wikipedia/commons/6/6e/Lodgepole_pine_Yellowstone_1998_near_firehole.jpg){alt="Pins tordus à Yellowstone" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Lodgepole_pine_Yellowstone_1998_near_firehole.jpg){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/7/7b/Pinus_contorta_8160.jpg){alt="Pin tordu (Pinus contorta)" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Pinus_contorta_8160.jpg){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/f/f3/Pinus_contorta_subspecies_range_map_2.png){alt="Carte de répartition du pin tordu" loading="lazy"}
+
+[Source et crédits de la carte](https://commons.wikimedia.org/wiki/File:Pinus_contorta_subspecies_range_map_2.png){.cov-credit}
+
+:::
+
+::::
+
+::: {.cov-description}
+
+**2 - Pin tordu *(Lodgepole Pine)***
+
+Le pin tordu (*Pinus contorta*, notamment var. *latifolia* dans les Rocheuses) forme fréquemment des peuplements montagnards et subalpins. Il colonise les milieux ouverts après perturbation, notamment après incendie ; certaines populations possèdent des cônes sérotineux. Son aire écologique peut recouvrir celle des peuplements d’épicéas et de sapins.
+
+Source de référence : [USDA Forest Service – Silvics of North America](https://www.srs.fs.usda.gov/pubs/misc/ag_654/table_of_contents.htm).
+
+:::
+
+:::::
+
+::::::
+
+:::::: {#cov-3 .cov-fiche}
+
+::::: {.cov-content}
+
+:::: {.cov-carousel}
+
+::: {.cov-slide .is-active}
+
+![](https://commons.wikimedia.org/wiki/Special:Redirect/file/Ponderosa_pine_bark_%2868450%29.jpg){alt="Écorce du pin ponderosa" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Ponderosa_pine_bark_%2868450%29.jpg){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://commons.wikimedia.org/wiki/Special:Redirect/file/Pinus_ponderosa_15932.JPG){alt="Pin ponderosa" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Pinus_ponderosa_15932.JPG){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://commons.wikimedia.org/wiki/Special:Redirect/file/Pinus_ponderosa_subspecies_range_map_1.gif){alt="Carte de répartition du pin ponderosa" loading="lazy"}
+
+[Source et crédits de la carte](https://commons.wikimedia.org/wiki/File:Pinus_ponderosa_subspecies_range_map_1.gif){.cov-credit}
+
+:::
+
+::::
+
+::: {.cov-description}
+
+**3 - Pin ponderosa *(Ponderosa Pine)***
+
+Le pin ponderosa (*Pinus ponderosa*) caractérise souvent les étages montagnards inférieurs, relativement chauds et secs. Les arbres adultes possèdent une écorce épaisse qui contribue à leur résistance aux incendies de faible intensité. Les peuplements sont souvent plus ouverts que les forêts subalpines.
+
+Source de référence : [USDA Forest Service – Silvics of North America](https://www.srs.fs.usda.gov/pubs/misc/ag_654/table_of_contents.htm).
+
+:::
+
+:::::
+
+::::::
+
+:::::: {#cov-4 .cov-fiche}
+
+::::: {.cov-content}
+
+:::: {.cov-carousel}
+
+::: {.cov-slide .is-active}
+
+![](https://upload.wikimedia.org/wikipedia/commons/4/4d/Populus-maximowiczii.jpg){alt="Peuplier de Maximowicz (Populus maximowiczii)" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Populus-maximowiczii.jpg){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/a/aa/Peupleraie_%281%29.JPG){alt="Peupleraie" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Peupleraie_%281%29.JPG){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/a/a7/Salix_scouleriana_range_map_1.png){alt="Carte de répartition du saule de Scouler" loading="lazy"}
+
+[Source et crédits de la carte](https://commons.wikimedia.org/wiki/File:Salix_scouleriana_range_map_1.png){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/f/f9/Salix_scouleriana_UGA.jpg){alt="Saule de Scouler (Salix scouleriana)" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Salix_scouleriana_UGA.jpg){.cov-credit}
+
+:::
+
+::::
+
+::: {.cov-description}
+
+**4 - Peuplier / Saule *(Cottonwood/Willow)***
+
+Les deux premières images représentent respectivement un peuplier et une peupleraie. Les peupliers (*Populus*) constituent un genre d'arbres dont certaines espèces peuvent atteindre une très grande taille.
+
+Les troisième et quatrième images représentent respectivement l'aire de répartition et un spécimen du saule de Scouler (*Salix scouleriana*). Une saulaie est une formation végétale dominée par des saules (*Salix*).
+
+Les peupliers et les saules appartiennent à la même famille botanique, celle des Salicacées [@uci_salicaceae]. Ils sont fréquemment associés en raison de leurs préférences écologiques communes, notamment leur affinité pour les milieux humides, les berges des cours d'eau et les zones inondables [@floraveg_T11].
+
+De nombreuses espèces de ces deux genres sont pionnières et participent à la colonisation et à la formation des ripisylves, c'est-à-dire des formations végétales qui se développent le long des cours d'eau [@zoomnature_ripisylve].
+
+:::
+
+:::::
+
+::::::
+
+:::::: {#cov-5 .cov-fiche}
+
+::::: {.cov-content}
+
+:::: {.cov-carousel}
+
+::: {.cov-slide .is-active}
+
+![](https://upload.wikimedia.org/wikipedia/commons/8/8e/Populus_tremuloides_range_map_2.png){alt="Carte de répartition de Populus tremuloides" loading="lazy"}
+
+[Source et crédits de la carte](https://commons.wikimedia.org/wiki/File:Populus_tremuloides_range_map_2.png){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/7/77/2013-10-06_15_04_21_Aspens_during_autumn_along_the_Changing_Canyon_Nature_Trail_in_Lamoille_Canyon%2C_Nevada.jpg){alt="Trembles en automne au Nevada" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:2013-10-06_15_04_21_Aspens_during_autumn_along_the_Changing_Canyon_Nature_Trail_in_Lamoille_Canyon%2C_Nevada.jpg){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/d/db/Populus_grandidentata_range_map_2.png){alt="Carte de répartition de Populus grandidentata" loading="lazy"}
+
+[Source et crédits de la carte](https://commons.wikimedia.org/wiki/File:Populus_grandidentata_range_map_2.png){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/7/76/Populus_grandidentata_kz01.jpg){alt="Populus grandidentata" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Populus_grandidentata_kz01.jpg){.cov-credit}
+
+:::
+
+::::
+
+::: {.cov-description}
+
+**5 - Tremble *(Aspen)***
+
+Deux espèces indigènes sont présentes aux États-Unis : le quaking aspen (*Populus tremuloides*), illustré par les deux premières images, et le bigtooth aspen (*Populus grandidentata*), illustré par les deux suivantes.
+
+Ces deux espèces pionnières, à croissance rapide et très intolérantes à l’ombre, colonisent rapidement les terrains ouverts après une perturbation, comme un incendie de forêt ou une coupe [@usfs_quaking_aspen; @usfs_bigtooth_aspen].
+
+La première espèce (*Populus tremuloides*) est l’arbre indigène le plus largement répandu en Amérique du Nord. Elle s’adapte à une grande variété de sols et de climats, de l’Alaska et du Canada jusqu’au nord-est et à l’ouest des États-Unis, notamment dans les montagnes Rocheuses, et jusqu’au Mexique [@usfs_quaking_aspen].
+
+La seconde espèce (*Populus grandidentata*) présente une répartition plus restreinte, principalement dans le nord-est et le Midwest des États-Unis ainsi que dans le sud-est du Canada, où elle préfère les sols sableux et bien drainés [@usfs_bigtooth_aspen].
+
+:::
+
+:::::
+
+::::::
+
+:::::: {#cov-6 .cov-fiche}
+
+::::: {.cov-content}
+
+:::: {.cov-carousel}
+
+::: {.cov-slide .is-active}
+
+![](https://upload.wikimedia.org/wikipedia/commons/8/85/Pseudotsuga_menziesii_levila.png){alt="Carte de répartition du Douglas" loading="lazy"}
+
+[Source et crédits de la carte](https://commons.wikimedia.org/wiki/File:Pseudotsuga_menziesii_levila.png){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/e/ef/Pseudotsuga_menziesii_7971.JPG){alt="Pseudotsuga menziesii" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Pseudotsuga_menziesii_7971.JPG){.cov-credit}
+
+:::
+
+::::
+
+::: {.cov-description}
+
+**6 - Douglas *(Douglas-fir)***
+
+Le Douglas (*Pseudotsuga menziesii*), représenté en vert sur la carte, est un conifère de très grande taille originaire de l’ouest de l’Amérique du Nord. Il se développe préférentiellement sur des sols profonds, aérés et bien drainés.
+
+On distingue deux variétés, *Pseudotsuga menziesii* var. *menziesii* et *Pseudotsuga menziesii* var. *glauca*, dont les exigences écologiques diffèrent notamment en matière de drainage, d’acidité et de régime hydrique [@usfs_douglas_fir; @usfs_feis_douglas].
+
+:::
+
+:::::
+
+::::::
+
+:::::: {#cov-7 .cov-fiche}
+
+::::: {.cov-content}
+
+:::: {.cov-carousel}
+
+::: {.cov-slide .is-active}
+
+![](https://upload.wikimedia.org/wikipedia/commons/d/d7/Pinus_albicaulis_7872.JPG){alt="Pinus albicaulis" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Pinus_albicaulis_7872.JPG){.cov-credit}
+
+:::
+
+::: {.cov-slide}
+
+![](https://upload.wikimedia.org/wikipedia/commons/7/71/Silhouettes_of_wind_sculpted_Krumholz_trees.jpg){alt="Arbres déformés par le vent" loading="lazy"}
+
+[Source et crédits de la photographie](https://commons.wikimedia.org/wiki/File:Silhouettes_of_wind_sculpted_Krumholz_trees.jpg){.cov-credit}
+
+:::
+
+::::
+
+::: {.cov-description}
+
+**7 - Krummholz**
+
+Le krummholz est une formation végétale rabougrie et tortueuse, caractéristique des zones de transition subalpines et subarctiques de l’hémisphère Nord. Cette morphologie résulte de l’adaptation des conifères et des feuillus à des conditions environnementales extrêmes.
+
+Le krummholz ne correspond pas à une espèce unique. Il peut être composé de diverses espèces, telles que *Abies balsamea*, *Picea mariana*, *Picea engelmannii* ou *Pinus albicaulis*. Les exigences écologiques varient donc selon les espèces et les régions.
+
+[@nynhp_krummholz ; @wiki_krummholz]
+
+:::
+
+:::::
+
+::::::
+
+:::::::
+
+```{=html}
+<script>
+(function () {
+  function init() {
+    const root = document.getElementById('covertype-fiches');
+    if (!root || root.dataset.ready) return;
+    root.dataset.ready = 'true';
+    const fiches = Array.from(root.querySelectorAll('.cov-fiche'));
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', 'Choisissez un type de couverture forestière');
+    select.add(new Option('-- Sélectionner --', ''));
+    fiches.forEach(fiche => {
+      select.add(new Option(fiche.querySelector('.cov-description').textContent.trim().split('\n')[0], fiche.id));
+      const slider = fiche.querySelector('.cov-carousel');
+      const slides = Array.from(slider.querySelectorAll('.cov-slide'));
+      if (!slides.length) return;
+      let index = 0;
+      const controls = document.createElement('div');
+      controls.className = 'cov-controls';
+      const prev = document.createElement('button'), next = document.createElement('button'), counter = document.createElement('span');
+      prev.type = next.type = 'button';
+      prev.textContent = '❮'; next.textContent = '❯';
+      prev.setAttribute('aria-label', 'Image précédente'); next.setAttribute('aria-label', 'Image suivante');
+      counter.className = 'cov-counter';
+      function show(i) {
+        index = (i + slides.length) % slides.length;
+        slides.forEach((slide, k) => slide.classList.toggle('is-active', k === index));
+        counter.textContent = `${index + 1} / ${slides.length}`;
+      }
+      prev.onclick = () => show(index - 1); next.onclick = () => show(index + 1);
+      controls.append(prev, counter, next); slider.append(controls); show(0);
+    });
+    root.insertBefore(select, fiches[0]);
+    select.addEventListener('change', () => fiches.forEach(f => f.classList.toggle('is-active', f.id === select.value)));
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+```
+
+
+
+
+## Analyse exploratoire
 
 ### Variable binaire : soil_vars
 
@@ -201,34 +699,41 @@ covtype_simple[, (soil_cols) := NULL]
 ggplot(covtype_simple, aes(x = Soil_Type, fill = Cover_Type)) +
   geom_bar(position = "fill") +
   coord_flip() +
-  scale_fill_brewer(palette = "Set2") +
+  scale_fill_manual(values = couleurs_cover, labels = cover_labels) +
+  scale_x_discrete(labels = variable_labels) +
   labs(y = "Proportion", x = "Type de sol") +
-  theme_minimal()
+  theme_rapport
 ```
 
 ### Variable binaire : Wilderness_Area
 
 ```{r}
+# Copie d'affichage : ne modifie pas la réponse utilisée dans les modèles.
+covtype_mosaic <- as.data.frame(covtype)
+covtype_mosaic$Cover_Type <- factor(covtype_mosaic$Cover_Type,
+                                    levels = names(cover_labels),
+                                    labels = unname(cover_labels))
 # Mosaic plot pour chaque Area
-mosaic(~ Cover_Type + Wilderness_Area_1, data = covtype)
-mosaic(~ Wilderness_Area_2 + Cover_Type, data = covtype)
-mosaic(~ Wilderness_Area_3 + Cover_Type, data = covtype)
-mosaic(~ Wilderness_Area_4 + Cover_Type, data = covtype)
+mosaic(~ Cover_Type + Wilderness_Area_1, data = covtype_mosaic)
+mosaic(~ Wilderness_Area_2 + Cover_Type, data = covtype_mosaic)
+mosaic(~ Wilderness_Area_3 + Cover_Type, data = covtype_mosaic)
+mosaic(~ Wilderness_Area_4 + Cover_Type, data = covtype_mosaic)
 ```
 
-## 2.2 Variables topographiques : distributions et corrélations
+## Variables topographiques : distributions et corrélations
 
 ```{r}
 covtype %>%
   dplyr::select(all_of(topographic_vars)) %>%
   tidyr::pivot_longer(cols = everything(), names_to = "Variable", values_to = "Valeur") %>%
   ggplot(aes(x = Valeur)) +
-  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
-  facet_wrap(~ Variable, scales = "free") +
+  geom_histogram(bins = 30, fill = couleur_neutre, color = "white") +
+  facet_wrap(~ Variable, scales = "free",
+             labeller = ggplot2::as_labeller(variable_labels)) +
   scale_x_continuous(labels = label_number(big.mark = " ")) +
-  theme_minimal() +
+  theme_rapport +
   theme(
-    axis.text.x = element_text(angle = 30, hjust = 1, size = 8),
+    axis.text.x = element_text(angle = 30, hjust = 1, size = taille_axes_denses),
     panel.spacing = unit(1, "lines")
   ) +
   labs(
@@ -249,10 +754,11 @@ topo_cor <- cor(covtype[, topographic_vars, with = FALSE], method = "spearman")
 #corrplot::corrplot(topo_cor)
 ```
 
-## 2.3 Analyses multivariées : ACP et AFD
+## Analyses multivariées : ACP et AFD
 
 ```{r}
-#| label: fig-PCA-varplot
+#| label: fig-pca-varplot
+#| fig-cap: "ACP : cercle des corrélations."
 #| echo: false
 ### Analyses multivariées préalables : ACP sur les variables topographiques
 
@@ -265,6 +771,7 @@ PCA_topo_vars <- covtype[, c(topographic_vars_names, "Cover_Type"), with = FALSE
   dplyr::slice_sample(n = 100) %>%
   dplyr::ungroup() %>%
   dplyr::select(-Cover_Type)
+colnames(PCA_topo_vars) <- unname(variable_labels[colnames(PCA_topo_vars)])
 
 # ACP
 resultat_acp <- PCA(PCA_topo_vars, scale.unit = TRUE, graph = FALSE)
@@ -272,14 +779,15 @@ resultat_acp <- PCA(PCA_topo_vars, scale.unit = TRUE, graph = FALSE)
 # Graphique ACP
 p_var <- fviz_pca_var(resultat_acp,
                       col.var = "contrib",
-                      gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),
+                      gradient.cols = couleurs_contribution, ggtheme = theme_rapport,
                       repel = TRUE) +
   ggtitle("")
 p_var
 ```
 
 ```{r}
-#| label: fig-PCA-biplot
+#| label: fig-pca-biplot
+#| fig-cap: "ACP : projection des individus et des variables."
 #| echo: false
 set.seed(9)
 PCA_topo_vars_sup <- covtype[, c(topographic_vars_names, "Cover_Type"), with = FALSE] %>%
@@ -290,15 +798,19 @@ PCA_topo_vars_sup <- covtype[, c(topographic_vars_names, "Cover_Type"), with = F
   dplyr::select(Cover_Type)
 
 p_biplot <- fviz_pca_biplot(resultat_acp,
-                            habillage = PCA_topo_vars_sup$Cover_Type,
+                            habillage = factor(PCA_topo_vars_sup$Cover_Type,
+                                               levels = names(cover_labels),
+                                               labels = unname(cover_labels)),
                             geom.ind = "point",
+                            palette = unname(couleurs_cover), ggtheme = theme_rapport,
                             repel = FALSE) +
   ggtitle("")
 p_biplot
 ```
 
 ```{r}
-#| label: fig-FDA
+#| label: fig-fda
+#| fig-cap: "Analyse factorielle discriminante."
 #| echo: false
 set.seed(9)
 
@@ -330,7 +842,7 @@ importance_axes <- importance_axes / sum(importance_axes)
 
 # Coefficients discriminants des variables topographiques
 coeff <- as.data.frame(fda_modele$scaling[, 1:2])
-coeff$Variable <- rownames(coeff)
+coeff$Variable <- unname(variable_labels[rownames(coeff)])
 colnames(coeff)[1:2] <- c("LD1", "LD2")
 
 # Mise à l'échelle des flèches
@@ -357,7 +869,7 @@ p_fda <- ggplot() +
     data = coeff,
     aes(x = LD1 * facteur, y = LD2 * facteur, label = Variable),
     color = "black",
-    size = 3,
+    size = taille_annotations,
     check_overlap = TRUE
   ) +
   labs(
@@ -366,12 +878,13 @@ p_fda <- ggplot() +
     y = paste0("LD2 (", round(importance_axes[2] * 100, 1), " %)"),
     color = "Cover Type"
   ) +
-  theme_minimal()
+  scale_colour_manual(values = couleurs_cover, labels = cover_labels) +
+  theme_rapport
 
 p_fda
 ```
 
-## 2.4 Distribution de la variable cible `Cover_Type`
+## Distribution de la variable cible `Cover_Type`
 
 Il s'agit d'une variable qualitative à `r nlevels(covtype$Cover_Type)` classes fortement déséquilibrée. Les catégories 1 et 2 concentrent la grande majorité des effectifs (`r format(max(table(covtype$Cover_Type)), big.mark = " ")` et `r format(sort(table(covtype$Cover_Type), decreasing = TRUE)[2], big.mark = " ")` observations respectivement), à l'opposé de la classe `r names(which.min(table(covtype$Cover_Type)))` qui ne compte que `r format(min(table(covtype$Cover_Type)), big.mark = " ")` échantillons.
 
@@ -379,9 +892,13 @@ Il s'agit d'une variable qualitative à `r nlevels(covtype$Cover_Type)` classes 
 covtype %>%
   ggplot(aes(x = Cover_Type, fill = Cover_Type)) +
   geom_bar() +
-  geom_text(stat = "count", aes(label = after_stat(count)), vjust = -0.5, size = 3.5) +
-  theme_minimal() +
-  theme(legend.position = "none") +
+  geom_text(stat = "count", aes(label = after_stat(paste0(scales::comma(count), " (", round(100 * count / sum(count), 1), " %)"))), vjust = -0.5, size = taille_annotations) +
+  scale_x_discrete(labels = cover_labels) +
+  scale_fill_manual(values = couleurs_cover) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  theme_rapport +
+  theme(legend.position = "none",
+        axis.text.x = element_text(angle = 35, hjust = 1)) +
   labs(
     title = "Distribution des classes Cover_Type",
     x = "Cover Type",
@@ -389,9 +906,9 @@ covtype %>%
   )
 ```
 
-# 3. Division des données et standardisation
+# Division des données et standardisation
 
-## 3.1 Création des 20 sous-échantillons
+## Création des 20 sous-échantillons
 
 Fonction auxiliaire utilisée lors de la création des sous-échantillons.
 
@@ -448,7 +965,7 @@ for (i in 1:n.subsets) {
 }
 ```
 
-## 3.2 Standardisation des variables
+## Standardisation des variables
 
 Afin d'homogénéiser les effectifs entre classes, un sous-échantillonnage stratifié a été réalisé : `r n.samples` observations par classe ont été retenues pour l'entraînement, ce qui correspond à `r round(100 * n.samples / min(table(covtype$Cover_Type)), 1)` % de l'effectif de la classe la moins représentée (`Cover_Type` = `r names(which.min(table(covtype$Cover_Type)))`, `r format(min(table(covtype$Cover_Type)), big.mark = " ")` observations). Le jeu de test a été constitué, pour chaque classe, à partir des observations restantes (celles non retenues pour l'entraînement), en prélevant `r 100 * prop.test` % de l'effectif total de la classe, de sorte que les jeux d'entraînement et de test soient disjoints et que le test conserve la distribution naturelle des classes. Ce tirage a été répété `r length(covtype_subset)` fois avec des graines aléatoires différentes. Après chaque découpage, les variables topographiques ont été standardisées (centrées et réduites) : la moyenne et l'écart-type ont été estimés uniquement sur le jeu d'entraînement, puis appliqués à l'identique au jeu de test, afin d'éviter toute fuite d'information du test vers l'entraînement.
 
@@ -463,7 +980,7 @@ covtype_subset[[1]]$train %>%
                                  list(m = mean, sd = sd)))
 ```
 
-## 3.3 Vérification des découpages train/test
+## Vérification des découpages train/test
 
 Pour chaque sous-échantillon, on vérifie que (i) train et test sont disjoints (via `row_id`), (ii) il n'y a pas de doublons, (iii) le train est équilibré, (iv) le train est bien standardisé (moyenne 0, sd 1) et (v) le test ne l'est **pas** exactement (il a été standardisé avec les statistiques du train, pas les siennes). `row_id` n'est jamais utilisé comme prédicteur : le vecteur `predictors` est explicite.
 
@@ -497,7 +1014,7 @@ stopifnot(
 )
 ```
 
-## 3.4 Analyse du chevauchement entre sous-échantillons
+## Analyse du chevauchement entre sous-échantillons
 
 Les sous-échantillons d'entraînement doivent être suffisamment indépendants les uns des autres pour garantir une évaluation robuste des modèles. Afin de le vérifier, le nombre d'observations communes (même `row_id`) entre chaque paire de sous-échantillons d'entraînement a été calculé, pour chaque classe de `Cover_Type` (@fig-overlap-subsets).
 
@@ -549,6 +1066,7 @@ overlap_resume <- overlap_by_class %>%
 
 ```{r}
 #| label: fig-overlap-subsets
+#| fig-cap: "Chevauchement des sous-échantillons par classe."
 #| echo: false
 #| output: true
 ggplot(
@@ -556,10 +1074,10 @@ ggplot(
   aes(dataset1, dataset2, fill = shared_ids)
 ) +
   geom_tile() +
-  geom_text(aes(label = shared_ids), size = 3) +
-  facet_wrap(~ Cover_Type) +
+  geom_text(aes(label = shared_ids), size = taille_cellules) +
+  facet_wrap(~ Cover_Type, labeller = ggplot2::as_labeller(cover_labels_courts)) +
   labs(x = NULL, y = NULL, fill = "Shared row_ids") +
-  theme_minimal() +
+  theme_rapport +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 ```
 
@@ -567,16 +1085,17 @@ Le chevauchement entre sous-échantillons varie selon la classe de `Cover_Type` 
 
 ```{r}
 #| label: tbl-overlap-resume
+#| tbl-cap: "Résumé du chevauchement entre sous-échantillons par classe."
 #| message: false
 #| warning: false
 #| echo: false
 knitr::kable(overlap_resume, col.names = c("Cover_Type", "Chevauchement moyen", "Max", "% moyen"))
 ```
 
-# 4. Modélisation
+# Modélisation
 Pour chaque type de modèle des fonctions on étati créer pour permettre la repetabilité et puis celui-ci a été testé avec un jeu de données baseline très petit, permettant apres l'éxcution des 20 subset (@sec-20-subset-excution).
 
-## 4.1 Choix des métriques
+## Choix des métriques
 
 ```{r}
 class_metrics <- c(
@@ -606,7 +1125,7 @@ Les jeux d'entraînement sont équilibrés (même effectif par classe). Les jeux
 
 Nous avons décidé de calculer toutes ces métriques pour avoir un évantail de métriques a choisir pour les analyses suivantes.
 
-## 4.2 Fonctions de modélisation et tests sur baseline
+## Fonctions de modélisation et tests sur baseline
 
 ### Fonctions communes aux modèles
 
@@ -750,9 +1269,9 @@ n_test_100 <- nrow(covtype_subset_100_test)
 
 On prend dans le premier `covtype_subset` 100 lignes par classe pour l'entraînement. Comme pour les 20 sous-échantillons de 2000, le jeu de test conserve la **distribution naturelle** des classes (déséquilibrée), mais sur un petit effectif (`r n_test_100` observations, soit 20 % de la taille du train de 700, tirées de façon stratifiée proportionnelle dans le test du sous-échantillon 1 ; au moins une observation par classe) et les variables topographiques sont standardisées avec la moyenne et l'écart-type du train de 100 uniquement. LASSO, Ridge et Random Forest utilisent **exactement les mêmes** jeux `covtype_subset_100_train` / `covtype_subset_100_test`.
 
-### 4.2.1 LASSO
+### LASSO
 
-#### 4.2.1.1 Fonctions du modèle
+#### Fonctions du modèle
 
 ```{r}
 # ---------- Ajustement du LASSO multinomial ----------
@@ -895,7 +1414,7 @@ n_selected_vars <- function(cv_model, lambda) {
 }
 ```
 
-#### 4.2.1.2 Test baseline (modèle et prédictions)
+#### Test baseline (modèle et prédictions)
 
 ```{r}
 outdir <- "results.objects"
@@ -920,11 +1439,11 @@ baseline_lambda_1se_metrics <- dplyr::filter(baseline_metrics, lambda == "lambda
 baseline_metrics
 ```
 
-### 4.2.2 Ridge
+### Ridge
 
 Le Ridge est ajusté avec `glmnet` (`alpha = 0`), exactement comme le LASSO (même `cv.glmnet`, mêmes folds grâce à la même graine, mêmes jeux train/test). Seule la pénalité change (L2 au lieu de L1) : le Ridge rétrécit tous les coefficients sans jamais les annuler, il ne réalise donc **aucune sélection de variables**. Comme pour le Random Forest, on vérifie que deux ajustements successifs donnent bien le même modèle (même hash, même nombre de hilos, mêmes hyperparamètres, mêmes prédictions). Pour `cv.glmnet`, le « nombre de hilos » correspond au nombre de workers `doParallel` enregistrés (1 en mode séquentiel).
 
-#### 4.2.2.1 Fonctions du modèle
+#### Fonctions du modèle
 
 ```{r}
 # Empreinte de TOUT ce qui définit le modèle : données, prédicteurs, seed,
@@ -1081,7 +1600,7 @@ ridge_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
 }
 ```
 
-#### 4.2.2.2 Test baseline (modèle et prédictions)
+#### Test baseline (modèle et prédictions)
 
 ```{r}
 outdir <- "results.objects"
@@ -1124,11 +1643,11 @@ stopifnot(
 )
 ```
 
-### 4.2.3 Random Forest
+### Random Forest
 
 Le Random Forest est ajusté **sans aucun tuning** (ni validation croisée, ni grille d'hyperparamètres), aussi bien pour le baseline de 100 que pour les 20 sous-échantillons : `mtry` et `min_n` ne sont pas spécifiés, ce sont donc les valeurs par défaut de `ranger` qui s'appliquent (`mtry` = racine carrée du nombre de prédicteurs, soit 7 ; `min.node.size` = 10 en mode probabilités), avec 500 arbres. Les mêmes fonctions sont utilisées pour le baseline et pour les 20 sous-échantillons.
 
-#### 4.2.3.1 Fonctions du modèle
+#### Fonctions du modèle
 
 ```{r}
 # Empreinte de TOUT ce qui définit le modèle : données, prédicteurs, seed,
@@ -1262,7 +1781,7 @@ rf_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
 }
 ```
 
-#### 4.2.3.2 Test baseline (modèle et prédictions)
+#### Test baseline (modèle et prédictions)
 
 ```{r}
 outdir <- "results.objects"
@@ -1304,16 +1823,16 @@ stopifnot(
 )
 ```
 
-### 4.2.4 XGBoost
+### XGBoost
 
-#### 4.2.4.1 Fonctions du modèle
+#### Fonctions du modèle
 
 ```{r}
 # ---------- XGBoost (sans tuning) ----------
 # Hyperparamètres = valeurs par défaut de xgboost, écrites explicitement.
-# Seul nrounds (trees) n'a pas de défaut : fixé à 100.
+# Nombre de tours fixé à 15 (valeur par défaut de parsnip::boost_tree).
 xgb_hash <- function(train_data, test_data, chosen_predictors, seed,
-                     trees = 100,
+                     trees = 15,
                      threads = max(1, parallel::detectCores() - 2)) {
   rlang::hash(list(
     "xgboost",
@@ -1324,7 +1843,7 @@ xgb_hash <- function(train_data, test_data, chosen_predictors, seed,
 }
 
 fit_xgb <- function(train_data, test_data, chosen_predictors, seed = 9,
-                    trees = 100,
+                    trees = 15,
                     threads = max(1, parallel::detectCores() - 2)) {
 
   xgb_train <- as.data.frame(dplyr::ungroup(train_data))
@@ -1393,7 +1912,7 @@ fit_xgb <- function(train_data, test_data, chosen_predictors, seed = 9,
 }
 
 fit_xgb_cached <- function(path, train_data, test_data, chosen_predictors,
-                           seed = 9, trees = 100,
+                           seed = 9, trees = 15,
                            threads = max(1, parallel::detectCores() - 2),
                            notify_label = NULL) {
   h <- xgb_hash(train_data, test_data, chosen_predictors, seed, trees, threads)
@@ -1427,7 +1946,7 @@ evaluate_xgb_fit <- function(fit, truth_check, label = "XGBoost") {
 xgb_same_model <- rf_same_model
 ```
 
-#### 4.2.4.2 Test baseline (modèle et prédictions)
+#### Test baseline (modèle et prédictions)
 
 ```{r}
 outdir <- "results.objects"
@@ -1465,11 +1984,11 @@ stopifnot(
 )
 ```
 
-## 4.3 Exécution des 20 sous-échantillons {#sec-20-subset-excution}
+## Exécution des 20 sous-échantillons {#sec-20-subset-excution}
 
-### 4.3.1 LASSO
+### LASSO
 
-#### 4.3.1.1 Exécution du modèle
+#### Exécution du modèle
 
 ```{r}
 stop_cluster <- function(cl = NULL) {
@@ -1511,7 +2030,7 @@ finally   = stop_cluster(cl)    # tj exectuer peu importe le stop
 
 ```
 
-#### 4.3.1.2 Calcul des prédictions et métriques
+#### Calcul des prédictions et métriques
 
 ```{r}
 #| label: calcul-predictions-lasso
@@ -1568,11 +2087,11 @@ lasso_summary_time <- data.frame(
 )
 ```
 
-### 4.3.2 Ridge
+### Ridge
 
 Le Ridge est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`, donc mêmes folds de validation croisée), avec les mêmes fonctions que pour le baseline (`fit_ridge_cached()`, `evaluate_ridge_fit()`). La seule différence avec le LASSO est la pénalité (`alpha = 0`).
 
-#### 4.3.2.1 Exécution du modèle
+#### Exécution du modèle
 
 ```{r}
 covtype_ridge_batch <- vector("list", n.test.run)
@@ -1602,7 +2121,7 @@ finally   = stop_cluster(cl)
 )
 ```
 
-#### 4.3.2.2 Calcul des prédictions et métriques
+#### Calcul des prédictions et métriques
 
 ```{r}
 #| label: calcul-predictions-ridge
@@ -1663,11 +2182,11 @@ ridge_summary <- data.frame(
 #ridge_summary
 ```
 
-### 4.3.3 Random Forest
+### Random Forest
 
 Le Random Forest est ajusté sur **les mêmes 20 couples entraînement/test** que le LASSO et le Ridge (mêmes `covtype_subset[[i]]`, mêmes graines `9 + i`), avec les mêmes fonctions que pour le baseline (`fit_rf_cached()`, `evaluate_rf_fit()`) et sans tuning (hyperparamètres par défaut de `ranger`).
 
-#### 4.3.3.1 Exécution du modèle
+#### Exécution du modèle
 
 ```{r}
 n.test.run <- length(covtype_subset)
@@ -1691,7 +2210,7 @@ interrupt = function(e) message("Interrompu par user")
 )
 ```
 
-#### 4.3.3.2 Calcul des prédictions et métriques
+#### Calcul des prédictions et métriques
 
 ```{r}
 #| label: calcul-predictions-rf
@@ -1750,11 +2269,11 @@ rf_summary <- data.frame(
 )
 ```
 
-### 4.3.4 XGBoost
+### XGBoost
 
-XGBoost est ajusté sur **les mêmes 20 couples entraînement/test** que les autres modèles (mêmes graines `9 + i`), sans tuning : 100 arbres, profondeur 6, taux d'apprentissage 0,3 (valeurs par défaut de `xgboost`).
+XGBoost est ajusté sur **les mêmes 20 couples entraînement/test** que les autres modèles (mêmes graines `9 + i`), sans tuning : 15 itérations de boosting (valeur par défaut de `parsnip::boost_tree`), profondeur 6 et taux d'apprentissage 0,3.
 
-#### 4.3.4.1 Exécution du modèle
+#### Exécution du modèle
 
 ```{r}
 covtype_xgb_batch <- vector("list", n.test.run)
@@ -1777,7 +2296,7 @@ interrupt = function(e) message("Interrompu par user")
 )
 ```
 
-#### 4.3.4.2 Calcul des prédictions et métriques
+#### Calcul des prédictions et métriques
 
 ```{r}
 #| label: calcul-predictions-xgb
@@ -1824,207 +2343,31 @@ xgb_summary <- data.frame(
 )
 ```
 
-# 5. Analyse des résultats
+# Analyse des résultats
 
-Les analyses portent sur les mêmes 20 couples entraînement/test pour les quatre algorithmes : LASSO et Ridge (`lambda.min`), Random Forest et XGBoost (hyperparamètres fixés sans optimisation). Chaque score est calculé par répétition avant toute synthèse ; les répétitions ne sont pas considérées comme indépendantes.
+Les analyses reposent sur les **20 mêmes couples entraînement/test** pour LASSO (`lambda.min`), Ridge (`lambda.min`), Random Forest et XGBoost. La comparaison se fait d'abord sur la stabilité des scores, puis sur les erreurs par classe, la discrimination ROC et les métriques par classe. Une synthèse des scores moyens par modèle clôt les analyses. Les répétitions se chevauchent : les dispersions sont descriptives, et non des erreurs standards calculées sur 20 expériences indépendantes.
 
-## 5.1 Performances globales des modèles
+# Analyse des résultats
 
-#### Évaluation du LASSO (`lambda.min`)
+Les analyses reposent sur les **20 mêmes couples entraînement/test** pour LASSO (`lambda.min`), Ridge (`lambda.min`), Random Forest et XGBoost. La comparaison se fait d'abord sur la stabilité des scores, puis sur les erreurs par classe, la discrimination ROC et les métriques par classe. Une synthèse des scores moyens par modèle clôt les analyses. Les répétitions se chevauchent : les dispersions sont descriptives, et non des erreurs standards calculées sur 20 expériences indépendantes.
 
-```{r}
-#| label: tab-preparer-evaluation-lasso
-#| echo: false
+## Stabilité des performances sur 20 répétitions {#sec-stabilite-performances-title}
 
-lasso_min <- lasso_long %>%
-  dplyr::filter(lambda == "lambda.min")
+**Question scientifique.** Les performances changent-elles fortement selon le tirage train/test ? Les quatre procédures présentent-elles une stabilité comparable ?
 
-lasso_resume <- lasso_min %>%
-  dplyr::group_by(metric) %>%
-  dplyr::summarise(
-    moyenne = mean(value, na.rm = TRUE),
-    ecart_type = sd(value, na.rm = TRUE),
-    n = sum(!is.na(value)),
-    .groups = "drop"
-  )
+**Lecture des figures.** Chaque point représente un des 20 jeux de test ; les boîtes indiquent la médiane et la dispersion interquartile. Les différences observées ne constituent pas des intervalles de confiance puisque les échantillons se recouvrent.
 
-# Accuracy attendue en prédisant chaque classe avec probabilité 1/K.
-ref_hasard_accuracy <- 1 / nlevels(covtype$Cover_Type)
-
-
-# Tableau enrichi : métriques globales sur les 20 répétitions.
-lasso_resume %>%
-  dplyr::mutate(
-    moyenne = round(moyenne, 3),
-    ecart_type = round(ecart_type, 3)
-  ) %>%
-  knitr::kable(
-    col.names = c("Métrique", "Moyenne", "Écart-type", "Tests valides"),
-    caption = "Performances du LASSO (lambda.min) sur les 20 tests"
-  )
-```
-
-##### Évaluation globale du LASSO multinomial (`lambda.min`)
-
-**Question scientifique.** Dans quelle mesure le modèle LASSO multinomial permet-il de prédire correctement les sept types de couverture forestière à partir des seules variables cartographiques ? Les performances sont-elles stables entre les 20 sous-échantillons ?
-
-**Intérêt du graphique.** Conformément à l'approche de Song et Wang (2023, figure 4), la performance globale du modèle est évaluée à partir de deux indicateurs complémentaires : **l'accuracy** et le **coefficient Kappa de Cohen**. L'accuracy mesure la proportion totale des observations correctement classées, tandis que le Kappa évalue l'accord entre les prédictions et les classes observées en tenant compte de l'accord attendu sous l'hypothèse d'indépendance. Ces deux indicateurs permettent d'apprécier la performance globale du modèle, sans toutefois préciser quelles classes forestières sont les plus difficiles à identifier.
-
-**Traitement des données.** Le modèle LASSO multinomial est évalué sur 20 sous-échantillons. Pour chacun d'eux, l'entraînement repose sur 2 000 observations par classe forestière, et la valeur de `lambda.min` est sélectionnée par validation croisée sur les seules données d'entraînement. Les prédictions sont ensuite réalisées sur le jeu de test correspondant, qui conserve approximativement la distribution naturelle des classes. L'accuracy et le Kappa sont calculés séparément pour chaque test, puis résumés par leur moyenne et leur écart-type. 
-
-**Résultats.** Le LASSO obtient une accuracy moyenne de 59,5 % (@tab-preparer-evaluation-lasso), ce qui signifie qu'environ six observations sur dix sont correctement classées. Le coefficient Kappa moyen est de 0,426, indiquant un accord positif mais modéré entre les classes prédites et observées. Ces résultats suggèrent que les variables cartographiques permettent une classification partielle des types de couverture forestière, mais que la performance globale du modèle reste limitée.
-
-**Limites.** L'accuracy et le Kappa ne permettent pas de déterminer si les sept classes sont prédites avec la même fiabilité. Compte tenu du déséquilibre des effectifs dans les jeux de test, ces résultats doivent être complétés par une matrice de confusion ainsi que par les mesures de sensibilité, de précision et de F1-score propres à chaque classe, selon l'approche de Song et Wang (2023).
+**Interprétation.** À compléter à partir de la dispersion des scores : amplitudes entre les répétitions, éventuels tirages atypiques et comparaison de la régularité entre les quatre modèles.
 
 ```{r}
-
-#| label: fig-lasso-accuracy-kappa
-#| fig-cap: "Accuracy et coefficient Kappa du LASSO multinomial (lambda.min), évalués sur 20 jeux de test. Les points représentent les évaluations individuelles ; les points bleus indiquent la moyenne et les barres l'écart-type."
-#| fig-width: 9
-#| fig-height: 4.5
+#| label: fig-stabilite-4-modeles
+#| fig-cap: "Stabilité des scores sur les 20 répétitions : boîtes à moustaches et observations individuelles des quatre modèles."
+#| fig-width: 12
+#| fig-height: 7
 #| echo: false
 
-perf_globales <- lasso_min %>%
-  dplyr::filter(metric %in% c("accuracy", "kap")) %>%
-  dplyr::mutate(
-    metric = factor(
-      metric,
-      levels = c("accuracy", "kap"),
-      labels = c("Accuracy", "Kappa")
-    )
-  )
-
-perf_resume <- perf_globales %>%
-  dplyr::group_by(metric) %>%
-  dplyr::summarise(
-    moyenne = mean(value, na.rm = TRUE),
-    sd = sd(value, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-ggplot(perf_globales, aes(x = "LASSO", y = value)) +
-  geom_jitter(
-    width = 0.07,
-    alpha = 0.45,
-    color = "grey45"
-  ) +
-  geom_errorbar(
-    data = perf_resume,
-    aes(
-      x = "LASSO",
-      ymin = moyenne - sd,
-      ymax = moyenne + sd
-    ),
-    inherit.aes = FALSE,
-    width = 0.10,
-    color = "steelblue",
-    linewidth = 0.8
-  ) +
-  geom_point(
-    data = perf_resume,
-    aes(x = "LASSO", y = moyenne),
-    inherit.aes = FALSE,
-    size = 3,
-    color = "steelblue"
-  ) +
-  facet_wrap(~ metric, nrow = 1) +
-  coord_cartesian(ylim = c(0.25, 0.75)) + # AXES
-  labs(
-    x = NULL,
-    y = "Score",
-    caption = paste(
-      "Gris : résultats des 20 tests.",
-      "Bleu : moyenne ± écart-type."
-    )
-  ) +
-  theme_minimal()
-```
-
-
-### Ridge
-
-##### Évaluation globale du Ridge (`lambda.min`)
-
-```{r}
-#| label: tab-evaluation-ridge
-#| echo: false
-
-ridge_resume <- ridge_min %>%
-  dplyr::group_by(metric) %>%
-  dplyr::summarise(
-    moyenne    = mean(value, na.rm = TRUE),
-    ecart_type = sd(value, na.rm = TRUE),
-    n          = sum(!is.na(value)),
-    .groups    = "drop"
-  )
-
-ridge_resume %>%
-  dplyr::mutate(moyenne = round(moyenne, 3), ecart_type = round(ecart_type, 3)) %>%
-  knitr::kable(
-    col.names = c("Métrique", "Moyenne", "Écart-type", "Tests valides"),
-    caption = "Performances du Ridge (lambda.min) sur les 20 tests"
-  )
-```
-
-
-### Random Forest
-
-##### Évaluation globale du Random Forest
-
-```{r}
-#| label: tab-evaluation-rf
-#| echo: false
-
-rf_resume <- rf_long %>%
-  dplyr::group_by(metric) %>%
-  dplyr::summarise(
-    moyenne    = mean(value, na.rm = TRUE),
-    ecart_type = sd(value, na.rm = TRUE),
-    n          = sum(!is.na(value)),
-    .groups    = "drop"
-  )
-
-rf_resume %>%
-  dplyr::mutate(moyenne = round(moyenne, 3), ecart_type = round(ecart_type, 3)) %>%
-  knitr::kable(
-    col.names = c("Métrique", "Moyenne", "Écart-type", "Tests valides"),
-    caption = "Performances du Random Forest (hyperparamètres par défaut) sur les 20 tests"
-  )
-```
-
-
-### XGBoost
-
-##### Évaluation globale de XGBoost
-
-Les prédictions de XGBoost sont évaluées sur **les mêmes 20 jeux de test** que les trois autres méthodes. Les paramètres de XGBoost ont été fixés sans recherche d'hyperparamètres : la comparaison porte donc sur les procédures définies dans la section 4, et non sur leurs optimums possibles.
-
-```{r}
-#| label: tbl-evaluation-xgb
-#| echo: false
-
-xgb_resume <- xgb_long %>%
-  dplyr::group_by(metric) %>%
-  dplyr::summarise(
-    moyenne = mean(value, na.rm = TRUE),
-    ecart_type = sd(value, na.rm = TRUE),
-    n = sum(!is.na(value)),
-    .groups = "drop"
-  )
-
-xgb_resume %>%
-  dplyr::mutate(dplyr::across(c(moyenne, ecart_type), ~ round(.x, 3))) %>%
-  knitr::kable(
-    col.names = c("Métrique", "Moyenne", "Écart-type", "Tests valides"),
-    caption = "Performances de XGBoost sur les 20 jeux de test"
-  )
-```
-
-##### Synthèse des performances globales des quatre modèles
-
-```{r}
-#| label: tbl-performances-globales-4-modeles
-#| echo: false
+lasso_min <- dplyr::filter(lasso_long, lambda == "lambda.min")
+ridge_min <- dplyr::filter(ridge_long, lambda == "lambda.min")
 
 scores_4_modeles <- dplyr::bind_rows(
   lasso_min %>% dplyr::transmute(subset, metric, value, algo = "LASSO"),
@@ -2036,217 +2379,36 @@ scores_4_modeles <- dplyr::bind_rows(
     levels = c("LASSO", "Ridge", "Random Forest", "XGBoost")))
 
 scores_4_modeles %>%
-  dplyr::group_by(algo, metric) %>%
-  dplyr::summarise(moyenne = mean(value, na.rm = TRUE),
-                   ecart_type = sd(value, na.rm = TRUE),
-                   n = sum(!is.na(value)), .groups = "drop") %>%
-  dplyr::mutate(dplyr::across(c(moyenne, ecart_type), ~ round(.x, 3))) %>%
-  knitr::kable(
-    col.names = c("Algorithme", "Métrique", "Moyenne", "Écart-type", "Tests valides"),
-    caption = "Comparaison descriptive des performances sur les 20 sous-échantillons"
-  )
+  dplyr::filter(metric %in% c("recall", "precision", "f_meas")) %>%
+  mutate(metric = factor(metric, levels = c("recall", "precision", "f_meas"), labels = c("Rappel macro", "Précision macro", "F1-score macro"))) %>%
+  ggplot(aes(x = algo, y = value, colour = algo, fill = algo)) +
+  geom_boxplot(outlier.shape = NA, alpha = 0.25) +
+  geom_jitter(width = 0.12, alpha = 0.35, size = 1) +
+  facet_wrap(~ metric) +
+  scale_colour_manual(values = couleurs_modeles, guide = "none") +
+  scale_fill_manual(values = couleurs_modeles, guide = "none") +
+  coord_cartesian(ylim = c(0, 1)) +
+  labs(x = NULL, y = "Score par répétition") +
+  theme_rapport +
+  theme(axis.text.x = element_text(angle = 25, hjust = 1))
 ```
 
+## Matrices de confusion : comparaison du rappel et de la précision {#sec-matrices-confusions-title}
 
-## 5.2 Matrices de confusion comparées
+**Questions scientifiques.** 
+* Pour la matrice de rappel : Quels types de couverture chaque algorithme reconnaît-il efficacement, vers quelles classes se concentrent ses erreurs, et ses prédictions sont-elles fiables pour chaque catégorie ? (i.e: de toutes les parcelles de classe 5, combien elle a prédits correctement?)
 
-##### Évaluation des performances par classe : rappel, précision et F1-score
-Afin d'évaluer plus précisément les performances de classification du LASSO, nous avons choisi de représenter deux matrices de confusion : l'une fondée sur le rappel (recall), l'autre sur la précision (precision).
+* Matrice de précision : Lorsqu'une observation est attribuée à un type de couverture forestière par le LASSO, dans quelle mesure cette prédiction est-elle fiable ? (i.e de toutes les parcelles prédites a la classe 5, combien sont des prédictions correctes ?)
 
-Pour comprendre la différence entre ces deux indicateurs, nous pouvons utiliser l'analogie d'un détecteur d'incendie :
+**Traitemetn de données.**
+Pour chaque algorithme, les **deux normalisations de la matrice de confusion sont présentées côte à côte** afin d'être interprétées ensemble. À gauche, la normalisation par classe réelle indique le rappel : chaque ligne somme à 1 et les cellules hors diagonale identifient les classes vers lesquelles les observations réelles sont confondues. À droite, la normalisation par classe prédite indique la précision : chaque colonne somme à 1 lorsqu'elle comporte des prédictions, et les cellules hors diagonale révèlent l'origine des faux positifs. La diagonale indique respectivement le rappel et la précision par classe.
 
-* Un détecteur qui se déclenche systématiquement lorsqu'un incendie se produit possède un rappel élevé, puisqu'il détecte tous les incendies réels.
-* Cependant, si ce même détecteur se déclenche fréquemment en l'absence d'incendie, sa précision sera faible, car une grande partie de ses alertes seront de fausses alarmes.
-
-Cela dit, le recall va pénaliser les cas réelles qu'on classifie pas correctement, pendant que la précision va pénaliser les fausses prédictions.
-
-Le F1-score permet de combiner ces deux dimensions en calculant leur moyenne harmonique. Il pénalisara les désiquilibres entre rappel et précision: un modèle qui détecte correctement la majorité des observations d'une classe, mais produit de nombreuses fausses prédictions pour cette même classe, obtiendra un F1-score relativement faible.
-
-Ces trois indicateurs permettent ainsi d'évaluer non seulement la capacité du LASSO à retrouver les différents types de couverture forestière, mais également la fiabilité de ses prédictions.
-
-**Rappel (Recall / Sensibilité) :**
-$$
-\text{Recall} = \frac{TP}{TP + FN}
-$$
-
-**Précision (Precision) :**
-$$
-\text{Precision} = \frac{TP}{TP + FP}
-$$
-
-**F1-score :**
-$$
-F_1 = 2 \times \frac{\text{Precision} \times \text{Recall}}{\text{Precision} + \text{Recall}}
-$$
-
-
-###### Matrice de confusion normalisée par classe réelle (rappel / recall) – Quels types de couverture forestière sont correctement identifiés et lesquels sont confondus ?
-
-**Question scientifique.** Quelles classes forestières sont correctement identifiées, et entre quels types de couverture surviennent les erreurs de classification ? (i.e: de toutes les parcelles de classe 5, combien elle a prédits correctement?)
+Les proportions sont calculées séparément pour chacun des 20 jeux de test, puis moyennées ; les cellules indiquent **moyenne ± écart-type**. Lorsqu'aucune observation n'est affectée à une classe prédite, la précision correspondante est indéfinie pour ce tirage et n'entre pas dans la moyenne. Les mêmes découpages train/test sont utilisés pour les quatre modèles ; LASSO et Ridge sont évalués à `lambda.min`.
 
 **Intérêt du graphique.** La matrice de confusion mobilisée par Song et Wang (2023, 2.3 et 3.3), cette représentation décompose la performance globale en erreurs spécifiques. La diagonale indique le *recall* de chaque type de couverture ; les cellules hors diagonale indiquent les classes avec lesquelles il est confondu. Elle permet donc d'évaluer si le modèle répond aux besoins d'inventaire pour chacune des sept catégories, et pas uniquement pour les plus fréquentes.
 
-**Traitement des données.** Pour chaque test, les prédictions de `lambda.min` sont croisées avec les vraies classes. Chaque ligne de la matrice est divisée par le nombre d'observations de la **classe réelle** correspondante, puis les proportions sont moyennées sur les 20 tests. Cette normalisation donne le même poids visuel à chaque classe, malgré leur déséquilibre ; les cellules montrent la moyenne, suivie de l'écart-type entre tirages. Les observations répétées entre tests ne sont pas considérées comme des observations indépendantes.
-
-**Résultats.** La matrice de confussion mets en évidence des performances de classification hétérogènes selon les types decouverture forestière. 
-
-* Les classes 7 et 4 présentent les meilleurs prédictions, étant identifier plus  de 85% des fois.
-* Puis la classe 5 le suit ayant égaleemnt une prédiction élevé (78%). 
-* Cependant, les classes 2 et 3 sont els moins bien reconnus ayant une prédiction autour de 52%.
-
-Les erreurs de classification montrent une structure:
-
-* La classe 2 est fréquemment confondue avec les classes 1 (23%) et 5 (19%)
-* La classe 3 et 6 présentent une confusion réciproque: 27 % des observations de classe 3 sont attribuées à la classe 6, et 22 % des observations de classe 6 sont attribuées à la classe 3.
-
-**Interprétation.** 
-Ces résultats indiquent que la capacite prédictive de LASSO dépendent fortement du type de couverture forestière considéré. Certaines classes sont distinguer efficacement à partir des variables cartographiques (class 7, 4 et 5 respectivement), tandis que d'autres le sont moins bien.
-
-Les résultats de la matrice de confusion permettent égaleemnt de nuancer les résultats de l'accuracy globale qui était assez basse ( 59,5 % ) et montre que cela est influencer par les classes 2 et 3 fortement mal classer. 
-
-**Limites.** Les proportions représentées correspondent au rappel/prédiction de chaque classe, et non à la précision des prédictions. Une classe peut donc présenter un rappel élevé tout en recevant de nombreuses prédictions incorrectes provenant d'autres catégories. L'analyse doit être complétée par les mesures de précision et de F1-score par classe pour évaluer la fiabilité des classifications.
-
 ```{r}
-#| label: fig-matrice-confusion-lasso-recall
-#| fig-cap: "Matrice de confusion du LASSO (lambda.min), normalisée par classe réelle puis moyennée sur les 20 tests (moyenne ± écart-type)."
-#| fig-width: 8
-#| fig-height: 6
-#| echo: false
-
-classes_lasso <- levels(pred_all$observed)
-
-cm_subset <- pred_all %>%
-  dplyr::mutate(
-    observed = factor(observed, levels = classes_lasso),
-    pred_min = factor(pred_min, levels = classes_lasso)
-  ) %>%
-  dplyr::count(subset, observed, pred_min, .drop = FALSE) %>%
-  dplyr::group_by(subset, observed) %>% #ICI 
-  dplyr::mutate(prop = n / sum(n)) %>%
-  dplyr::ungroup()
-
-cm_mean <- cm_subset %>%
-  dplyr::group_by(observed, pred_min) %>%
-  dplyr::summarise(moyenne = mean(prop), sd = sd(prop), .groups = "drop")
-
-ggplot(cm_mean, aes(x = pred_min, y = observed, fill = moyenne)) +
-  geom_tile(color = "white") +
-  geom_text(aes(label = sprintf("%.2f\n(±%.2f)", moyenne, sd)), size = 3) +
-  scale_fill_gradient(low = "white", high = "steelblue", limits = c(0, 1)) +
-  scale_y_discrete(limits = rev) +
-  coord_equal() +
-  labs(x = "Classe prédite", y = "Classe réelle", fill = "Proportion") +
-  theme_minimal()
-```
-
-
-###### Matrice de confusion normalisée par classe prédite (précision / precision) – Dans quelle mesure les prédictions du LASSO sont-elles fiables pour chaque type de couverture forestière ?
-
-**Question scientifique.** Lorsqu'une observation est attribuée à un type de couverture forestière par le LASSO, dans quelle mesure cette prédiction est-elle fiable ? (i.e de toutes les parcelles prédites a la classe 5, combien sont des prédictions correctes ?)
-
-**Intérêt du graphique.** Contrairement à la première matrice de confusion pour évaluer le recall, cette seconde matrice est normalisée par classe prédite. Elle permet d'évaluer la précision de chaque catégorie et de déterminer dans quelle mesure les observations attribuées à une classe appartiennent effectivement à celle-ci.
-
-**Traitement des données.** Pour chacun des 20 jeux de test, les classes prédites par le LASSO (`lambda.min`) sont croisées avec les classes réellement observées. Chaque cellule est divisée par le nombre total d'observations attribuées à la classe prédite correspondante. Les colonnes totalisent ainsi 100 % lorsque la classe a été prédite au moins une fois. Les proportions obtenues sont ensuite moyennées sur les 20 évaluations, et leur écart-type est calculé.
-
-**Résultats.**  La matrice de confusion normalisée par classe prédite révèle des différences importantes dans la fiabilité des prédictions du LASSO selon les types de couverture forestière.
-
-* La classe 2 présente la meilleure précision (79 %), suivie de la classe 3 (69 %) et de la classe 1 (68 %). Les observations attribuées à ces classes sont donc majoritairement correctement identifiées.
-* À l'inverse, les classes 5 et 4 présentent les précisions les plus faibles, avec respectivement 10 % et 28 % de prédictions correctes.
-* Les classes 6 et 7 affichent également des précisions relativement faibles, de 33 % et 39 % respectivement.
-
-
-
-
-```{r}
-
-#| label: fig-matrice-precision-lasso
-#| fig-cap: "Matrice de confusion normalisée par classe prédite (precision), moyenne ± écart-type sur 20 tests."
-#| fig-width: 8
-#| fig-height: 6
-#| echo: false
-
-# 1. Nombre d'observations par combinaison
-# de classe réelle et de classe prédite
-cm_precision_subset <- pred_all %>%
-  dplyr::mutate(
-    observed = factor(observed, levels = classes_lasso),
-    pred_min = factor(pred_min, levels = classes_lasso)
-  ) %>%
-  dplyr::count(subset, observed, pred_min, .drop = FALSE) %>%
-  
-  # 2. Normalisation par CLASSE PRÉDITE
-  dplyr::group_by(subset, pred_min) %>% # ICI
-  dplyr::mutate(
-    total_pred = sum(n),
-    prop = dplyr::if_else(
-      total_pred > 0,
-      n / total_pred,
-      NA_real_
-    )
-  ) %>%
-  dplyr::ungroup()
-
-# 3. Moyenne et écart-type sur les 20 tests
-cm_precision_mean <- cm_precision_subset %>%
-  dplyr::group_by(observed, pred_min) %>%
-  dplyr::summarise(
-    moyenne = mean(prop, na.rm = TRUE),
-    sd = sd(prop, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-# 4. Graphique
-ggplot(
-  cm_precision_mean,
-  aes(x = pred_min, y = observed, fill = moyenne)
-) +
-  geom_tile(color = "white") +
-  geom_text(
-    aes(label = sprintf("%.2f\n(±%.2f)", moyenne, sd)),
-    size = 3
-  ) +
-  scale_fill_gradient(
-    low = "white",
-    high = "steelblue",
-    limits = c(0, 1),
-    na.value = "grey85"
-  ) +
-  scale_y_discrete(limits = rev) +
-  coord_equal() +
-  labs(
-    x = "Classe prédite",
-    y = "Classe réelle",
-    fill = "Proportion",
-    title = "Matrice de confusion - Precision",
-    subtitle = "Normalisation par classe prédite"
-  ) +
-  theme_minimal()
-
-```
-
-###### Conclusion des matrices
-a comparaison des deux matrices de confusion révèle des différences importantes entre la capacité du LASSO à identifier les observations d'une classe (rappel) et la fiabilité des prédictions attribuées à cette classe (précision).
-
-* Les classes 4, 5 et 7 (87 %, 78 % et 89 %) présentent des rappels relativement élevés mais des récisions nettement plus faibles (28 %, 10 % et 39 %)
-  * Cette différence est particulièrement marquée pour la classe 5 : bien que le modèle identifie correctement 78 % des observations appartenant réellement à cette catégorie, seulement 10 % des observations prédites comme appartenant à la classe 5 correspondent effectivement à cette classe.
-* À l'inverse, la classe 2 présente un rappel relativement faible (52 %), mais la meilleure précision (79 %). Le modèle ne parvient donc pas à retrouver une proportion importante des observations appartenant réellement à cette classe, mais les observations qu'il lui attribue sont majoritairement correctement classées.
-
-* Ces résultats indiquent que le LASSO présente une capacité relativement élevée à détecter certaines classes forestières minoritaires, mais au prix d'un nombre important de faux positifs. Cette différence peut notamment être liée à la stratégie d'échantillonnage utilisée : les jeux d'entraînement sont équilibrés entre les sept classes, alors que les jeux de test conservent une distribution fortement déséquilibrée (inspiré par la disitribution rélle des données), dominée par les classes 1 et 2.
-* Le modèle est ainsi susceptible d'attribuer trop fréquemment certaines classes minoritaires à des observations appartenant aux catégories dominantes. Dans une perspective d'inventaire forestier, cette limite est importante, puisqu'elle pourrait conduire à une surestimation de certaines couvertures forestières.
-
-L'analyse conjointe du rappel et de la précision montre que les performances du LASSO ne peuvent pas être appréciées uniquement à partir de sa capacité à retrouver les observations d'une classe. Il est également nécessaire d'évaluer la fiabilité des catégories prédites. Le F1-score permet de synthétiser ces deux dimensions et constitue donc un indicateur particulièrement pertinent pour comparer la qualité de classification des sept types de couverture forestière.
- 
-
-
-##### Matrices de confusion des quatre algorithmes
-
-**Question scientifique.** Les confusions entre types de couverture sont-elles les mêmes pour LASSO, Ridge, Random Forest et XGBoost ? Les deux normalisations sont calculées **séparément pour chaque test** puis moyennées sur les 20 répétitions. La diagonale représente le rappel (normalisation par classe réelle) ou la précision (normalisation par classe prédite). Une classe jamais prédite dans une répétition donne une proportion indéfinie pour la normalisation par classe prédite ; elle n'est pas incluse dans la moyenne de cette colonne.
-
-```{r}
-#| label: fig-matrices-confusion-4-modeles
-#| fig-cap: "Matrices de confusion des quatre modèles (moyennes sur les 20 répétitions), normalisées soit par classe réelle (rappel), soit par classe prédite (précision)."
-#| fig-width: 13
-#| fig-height: 17
+#| label: preparer-matrices-quatre-modeles
 #| echo: false
 
 predictions_4_modeles <- dplyr::bind_rows(
@@ -2266,269 +2428,150 @@ cm_4_counts <- predictions_4_modeles %>%
 
 cm_4_recall <- cm_4_counts %>%
   dplyr::group_by(algo, subset, observed) %>%
-  dplyr::mutate(prop = ifelse(sum(n) > 0, n / sum(n), NA_real_)) %>%
-  dplyr::ungroup() %>%
-  dplyr::mutate(normalisation = "Par classe réelle (rappel)")
+  dplyr::mutate(prop = if (sum(n) > 0) n / sum(n) else NA_real_) %>%
+  dplyr::ungroup() %>% dplyr::mutate(normalisation = "Rappel")
 
 cm_4_precision <- cm_4_counts %>%
   dplyr::group_by(algo, subset, predicted) %>%
-  dplyr::mutate(prop = ifelse(sum(n) > 0, n / sum(n), NA_real_)) %>%
-  dplyr::ungroup() %>%
-  dplyr::mutate(normalisation = "Par classe prédite (précision)")
+  dplyr::mutate(prop = if (sum(n) > 0) n / sum(n) else NA_real_) %>%
+  dplyr::ungroup() %>% dplyr::mutate(normalisation = "Précision")
 
 cm_4_resume <- dplyr::bind_rows(cm_4_recall, cm_4_precision) %>%
   dplyr::group_by(normalisation, algo, observed, predicted) %>%
-  dplyr::summarise(moyenne = if (all(is.na(prop))) NA_real_ else mean(prop, na.rm = TRUE),
-                   sd = if (sum(!is.na(prop)) > 1) sd(prop, na.rm = TRUE) else NA_real_,
-                   n_tests = sum(!is.na(prop)), .groups = "drop")
+  dplyr::summarise(
+    moyenne = if (all(is.na(prop))) NA_real_ else mean(prop, na.rm = TRUE),
+    sd = if (sum(!is.na(prop)) > 1) sd(prop, na.rm = TRUE) else NA_real_,
+    n_tests = sum(!is.na(prop)), .groups = "drop")
 
-ggplot(cm_4_resume, aes(x = predicted, y = observed, fill = moyenne)) +
-  geom_tile(color = "white") +
-  geom_text(aes(label = ifelse(is.na(moyenne), "NA", sprintf("%.2f", moyenne))), size = 2.2) +
-  facet_grid(normalisation ~ algo) +
-  scale_fill_gradient(low = "white", high = "steelblue", limits = c(0, 1), na.value = "grey85") +
-  scale_y_discrete(limits = rev) +
-  coord_equal() +
-  labs(x = "Classe prédite", y = "Classe réelle", fill = "Proportion moyenne") +
-  theme_minimal() +
-  theme(axis.text.x = element_text(size = 7), axis.text.y = element_text(size = 7))
-```
+tracer_matrices_cote_a_cote <- function(algo_choisi) {
+  donnees <- cm_4_resume %>%
+    dplyr::filter(as.character(algo) == algo_choisi) %>%
+    dplyr::mutate(normalisation = factor(
+      normalisation,
+      levels = c("Rappel", "Précision"),
+      labels = c("Par classe réelle (rappel)", "Par classe prédite (précision)")
+    ))
 
-
-## 5.3 Précision, rappel et F1-score par classe
-
-##### Sensibilité, précision et F1-score pour chaque couverture
-
-**Question scientifique.** Le LASSO classe-t-il correctement **tous** les types de couverture forestière, ou ses résultats sont-ils surtout dus aux classes 1 et 2, plus fréquentes ?
-
-**Intérêt du graphique.** La figure 5 de Song et Wang (2023) compare *sensitivity*, *precision* et *F1-score* pour chaque espèce. Nous reproduisons le même principe pour les sept classes de couverture forestière. La sensibilité (*recall*) mesure la proportion des vrais individus d'une classe retrouvés ; la précision mesure la fiabilité des prédictions attribuées à cette classe ; le F1-score résume leur compromis. Ces trois mesures révèlent les performances que la moyenne globale peut masquer.
-
-**Traitement des données.** Dans chaque test, chacune des sept classes est considérée à tour de rôle comme positive face aux six autres (*one-vs-rest*). Les nombres de vrais positifs, faux positifs et faux négatifs servent au calcul des trois métriques. Les scores sont calculés **séparément pour chaque test**, puis résumés en moyennes et écarts-types ; aucune concaténation des 20 tests n'est utilisée pour fabriquer artificiellement un effectif indépendant. Lorsqu'aucune observation n'est prédite dans une classe, la précision et le F1-score sont fixés à zéro et cette convention est explicitée.
-
-```{r}
-#| label: fig-precision-rappel-f1-lasso
-#| fig-cap: "Sensibilité, précision et F1-score par classe forestière (lambda.min), moyennes des 20 tests et écarts-types. Adaptation de la logique de Song et Wang (2023, fig. 5)."
-#| fig-width: 10
-#| fig-height: 5.5
-#| echo: false
-
-per_class <- dplyr::bind_rows(lapply(classes_lasso, function(cl) {
-  pred_all %>%
-    dplyr::group_by(subset) %>%
-    dplyr::summarise(
-      class = cl,
-      TP = sum(as.character(pred_min) == cl & as.character(observed) == cl),
-      FP = sum(as.character(pred_min) == cl & as.character(observed) != cl),
-      FN = sum(as.character(pred_min) != cl & as.character(observed) == cl),
-      .groups = "drop"
-    )
-})) %>%
-  dplyr::mutate(
-    precision = dplyr::if_else(TP + FP > 0, TP / (TP + FP), 0),
-    recall = dplyr::if_else(TP + FN > 0, TP / (TP + FN), 0),
-    f1 = dplyr::if_else(2 * TP + FP + FN > 0,
-                        2 * TP / (2 * TP + FP + FN), 0)
-  )
-
-per_class_resume <- per_class %>%
-  tidyr::pivot_longer(c(recall, precision, f1),
-                      names_to = "metric", values_to = "value") %>%
-  dplyr::group_by(class, metric) %>%
-  dplyr::summarise(moyenne = mean(value), sd = sd(value), .groups = "drop") %>%
-  dplyr::mutate(metric = factor(metric,
-    levels = c("recall", "precision", "f1"),
-    labels = c("Sensibilité (recall)", "Précision", "F1-score")))
-
-ggplot(per_class_resume, aes(x = class, y = moyenne, fill = metric)) +
-  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
-  geom_errorbar(aes(ymin = pmax(0, moyenne - sd),
-                    ymax = pmin(1, moyenne + sd)),
-                position = position_dodge(width = 0.8), width = 0.15) +
-  scale_y_continuous(limits = c(0, 1), expand = expansion(mult = c(0, 0.02))) +
-  labs(x = "Cover_Type", y = "Score moyen (± écart-type)", fill = NULL) +
-  theme_minimal() +
-  theme(legend.position = "bottom")
-```
-
-
-##### Performances par classe : rappel, précision et F1-score (quatre modèles)
-
-```{r}
-#| label: fig-precision-rappel-f1-4-modeles
-#| fig-cap: "Sensibilité, précision et F1-score par classe forestière : LASSO, Ridge, Random Forest et XGBoost, moyennes des 20 tests et écarts-types."
-#| fig-width: 10
-#| fig-height: 14
-#| echo: false
-
-# Même logique one-vs-rest que pour le LASSO, appliquée à n'importe quel data.frame
-# de prédictions (colonnes : subset, observed, <pred_col>)
-per_class_scores <- function(df, pred_col) {
-  dplyr::bind_rows(lapply(levels(df$observed), function(cl) {
-    df %>%
-      dplyr::group_by(subset) %>%
-      dplyr::summarise(
-        class = cl,
-        TP = sum(as.character(.data[[pred_col]]) == cl & as.character(observed) == cl),
-        FP = sum(as.character(.data[[pred_col]]) == cl & as.character(observed) != cl),
-        FN = sum(as.character(.data[[pred_col]]) != cl & as.character(observed) == cl),
-        .groups = "drop"
-      )
-  })) %>%
-    dplyr::mutate(
-      precision = dplyr::if_else(TP + FP > 0, TP / (TP + FP), 0),
-      recall    = dplyr::if_else(TP + FN > 0, TP / (TP + FN), 0),
-      f1        = dplyr::if_else(2 * TP + FP + FN > 0, 2 * TP / (2 * TP + FP + FN), 0)
-    )
+  ggplot(donnees, aes(x = predicted, y = observed, fill = moyenne)) +
+    geom_tile(color = "white") +
+    geom_text(aes(label = dplyr::if_else(
+      is.na(moyenne), "NA", sprintf("%.2f\n(±%.2f)", moyenne, sd)
+    )), size = taille_cellules, lineheight = 0.85) +
+    facet_wrap(~ normalisation, nrow = 1) +
+    scale_fill_gradient(low = "white", high = couleur_matrice,
+                        limits = c(0, 1), labels = scales::label_percent(), na.value = "grey85") +
+    scale_y_discrete(limits = rev, labels = cover_labels_courts) +
+    scale_x_discrete(labels = cover_labels_courts) +
+    coord_equal() +
+    labs(x = "Classe prédite", y = "Classe réelle", fill = "Proportion moyenne") +
+    theme_rapport +
+    theme(strip.text = element_text(face = "bold"),
+          axis.text = element_text(size = taille_axes_denses))
 }
-
-per_class_both <- dplyr::bind_rows(
-  per_class_scores(pred_all_rf,    "pred")     %>% dplyr::mutate(algo = "Random Forest"),
-  per_class_scores(pred_all_ridge, "pred_min") %>% dplyr::mutate(algo = "Ridge"),
-  per_class_scores(pred_all,       "pred_min") %>% dplyr::mutate(algo = "LASSO"),
-  per_class_scores(pred_all_xgb,   "pred")     %>% dplyr::mutate(algo = "XGBoost")
-) %>%
-  dplyr::mutate(algo = factor(algo, levels = c("LASSO", "Ridge", "Random Forest", "XGBoost")))
-
-per_class_both_resume <- per_class_both %>%
-  tidyr::pivot_longer(c(recall, precision, f1), names_to = "metric", values_to = "value") %>%
-  dplyr::group_by(algo, class, metric) %>%
-  dplyr::summarise(moyenne = mean(value), sd = sd(value), .groups = "drop") %>%
-  dplyr::mutate(metric = factor(metric,
-    levels = c("recall", "precision", "f1"),
-    labels = c("Sensibilité (recall)", "Précision", "F1-score")))
-
-ggplot(per_class_both_resume, aes(x = class, y = moyenne, fill = metric)) +
-  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
-  geom_errorbar(aes(ymin = pmax(0, moyenne - sd), ymax = pmin(1, moyenne + sd)),
-                position = position_dodge(width = 0.8), width = 0.15) +
-  facet_wrap(~ algo, ncol = 1) +
-  scale_y_continuous(limits = c(0, 1), expand = expansion(mult = c(0, 0.02))) +
-  labs(x = "Cover_Type", y = "Score moyen (± écart-type)", fill = NULL) +
-  theme_minimal() +
-  theme(legend.position = "bottom")
 ```
 
+### LASSO
+
+**Résultats.** 
+La matrice de confussion mets (@fig-matrices-lasso, panneau gauche) en évidence des performances de classification hétérogènes selon les types decouverture forestière. 
+
+* Les classes 7 et 4 présentent les meilleurs prédictions, étant identifier plus  de 85% des fois.
+* Puis la classe 5 le suit ayant égaleemnt une prédiction élevé (78%). 
+* Cependant, les classes 2 et 3 sont els moins bien reconnus ayant une prédiction autour de 52%.
+
+Les erreurs de classification montrent une structure:
+
+* La classe 2 est fréquemment confondue avec les classes 1 (23%) et 5 (19%)
+* La classe 3 et 6 présentent une confusion réciproque: 27 % des observations de classe 3 sont attribuées à la classe 6, et 22 % des observations de classe 6 sont attribuées à la classe 3.
+
+En ce qui concerne la matrice de précision (@fig-matrices-lasso, panneau droit) permettent égaleemnt de nuancer les résultats de l'accuracy globale qui était assez basse ( 59,5 % ) et montre que cela est influencer par les classes 2 et 3 fortement mal classer. 
+
+La matrice de confusion normalisée (@fig-matrices-lasso, panneau droit) par classe prédite révèle des différences importantes dans la fiabilité des prédictions du LASSO selon les types de couverture forestière.
+
+* La classe 2 présente la meilleure précision (79 %), suivie de la classe 3 (69 %) et de la classe 1 (68 %). Les observations attribuées à ces classes sont donc majoritairement correctement identifiées.
+* À l'inverse, les classes 5 et 4 présentent les précisions les plus faibles, avec respectivement 10 % et 28 % de prédictions correctes.
+* Les classes 6 et 7 affichent également des précisions relativement faibles, de 33 % et 39 % respectivement.
+
+**Mise en relation.** 
+La classe 5 illustre le contraste entre un rappel élevé et une faible précision : le modèle retrouve une grande proportion des observations de cette classe, mais lui attribue également de nombreuses observations appartenant à d’autres classes. Ce contraste peut être lié au décalage entre l’entraînement équilibré et le test déséquilibré.
 
 
-## 5.4 Courbes ROC et AUC par classe
+```{r}
+#| label: fig-matrices-lasso
+#| fig-cap: "Matrices de confusion du LASSO, normalisées par classe réelle (gauche) et classe prédite (droite), moyennes ± écarts-types sur 20 tests."
+#| fig-width: 14
+#| fig-height: 5.7
+#| echo: false
+tracer_matrices_cote_a_cote("LASSO")
+```
 
-##### Courbes ROC : capacité à distinguer chaque couverture des autres
+### Ridge
 
-**Question scientifique.** Les probabilités produites par le LASSO permettent-elles de distinguer les observations d'une classe forestière de celles des six autres, au-delà du seul choix de la classe prédite ?
+**Interprétation conjointe des deux matrices.** [À compléter après lecture des résultats : classes bien reconnues, principales confusions, fiabilité des classes prédites et écarts entre rappel et précision.]
 
-**Intérêt du graphique.** Robles-Guerrero et al. (2019, tableau 3, p. 71) évaluent leurs modèles LASSO *one-vs-all* par l'aire sous la courbe ROC (AUC). Nous utilisons ici des courbes ROC *one-vs-rest* pour chaque type de couverture. Une courbe proche du coin supérieur gauche indique une meilleure séparation ; la diagonale correspond à une discrimination sans information (AUC 0,5). La ROC mesure la **discrimination**, pas la calibration des probabilités : elle ne suffit donc pas à garantir que la probabilité annoncée est fiable.
+```{r}
+#| label: fig-matrices-ridge
+#| fig-cap: "Matrices de confusion du Ridge, normalisées par classe réelle (gauche) et classe prédite (droite), moyennes ± écarts-types sur 20 tests."
+#| fig-width: 14
+#| fig-height: 5.7
+#| echo: false
+tracer_matrices_cote_a_cote("Ridge")
+```
+
+### Random Forest
+
+**Interprétation conjointe des deux matrices.** [À compléter après lecture des résultats : classes bien reconnues, principales confusions, fiabilité des classes prédites et écarts entre rappel et précision.] [A COMPLETER ICI ⚠️ VOIR 5.3 ET 5.2.1 POUR STYLE]
+
+```{r}
+#| label: fig-matrices-rf
+#| fig-cap: "Matrices de confusion du Random Forest, normalisées par classe réelle (gauche) et classe prédite (droite), moyennes ± écarts-types sur 20 tests."
+#| fig-width: 14
+#| fig-height: 5.7
+#| echo: false
+tracer_matrices_cote_a_cote("Random Forest")
+```
+
+### XGBoost
+
+**Interprétation conjointe des deux matrices.** [À compléter après lecture des résultats : classes bien reconnues, principales confusions, fiabilité des classes prédites et écarts entre rappel et précision.] [A COMPLETER ICI ⚠️ VOIR 5.3 ET 5.2.1 POUR STYLE]
+
+```{r}
+#| label: fig-matrices-xgb
+#| fig-cap: "Matrices de confusion du XGBoost, normalisées par classe réelle (gauche) et classe prédite (droite), moyennes ± écarts-types sur 20 tests."
+#| fig-width: 14
+#| fig-height: 5.7
+#| echo: false
+tracer_matrices_cote_a_cote("XGBoost")
+```
+
+### Interprétation globale des matrices de confusion
+
+**Comparaison des quatre modèles.** [À compléter après lecture des quatre paires de matrices : identifier les confusions communes, les erreurs propres à certains algorithmes et les principales améliorations entre LASSO, Ridge, Random Forest et XGBoost. Confronter en particulier les classes présentant un rappel élevé mais une faible précision.]  [A COMPLETER ICI ⚠️ VOIR 5.3 ET 5.2.1 POUR STYLE]
+
+**Lien avec les performances par classe.** Les matrices précisent *entre quelles classes* surviennent les erreurs ; la @sec-performances-par-classe synthétise le rappel, la précision et le F1-score par classe pour comparer directement les modèles. Ces métriques ne détaillent pas, à elles seules, les classes d'origine et de destination des confusions.
+
+**Limites.** Les résultats proviennent de 20 tests dont certaines observations se recouvrent. Les écarts-types représentent une variabilité descriptive entre tirages et non des estimations issues d'expériences indépendantes. Le déséquilibre naturel des classes dans le test affecte notamment l'interprétation de la précision.
+
+## Courbes ROC et AUC par classe {#sec-courbes-roc-auc-title}
+
+**Question scientifique.** Dans quelle mesure les quatre algorithmes (LASSO, Ridge, Random Forest et XGBoost) parviennent-ils à distinguer chacune des sept classes de couverture forestière des six autres à partir des probabilités prédites ? Leurs capacités de discrimination, mesurées par les courbes ROC et les AUC, diffèrent-elles selon les classes et les modèles ?
+
+**Intérêt du graphique.** 
+
+* Robles-Guerrero et al. (2019, tableau 3, p. 71) évaluent leurs modèles LASSO *one-vs-all* par l'aire sous la courbe ROC (AUC). Nous utilisons ici des courbes ROC *one-vs-rest* pour chaque type de couverture. Une courbe proche du coin supérieur gauche indique une meilleure séparation ; la diagonale correspond à une discrimination sans information (AUC 0,5). La ROC mesure la **discrimination**, pas la calibration des probabilités : elle ne suffit donc pas à garantir que la probabilité annoncée est fiable.
+* Les ROC *one-vs-rest* évaluent la discrimination d'une classe contre les six autres, en faisant varier le seuil de probabilité. L'AUC est calculée sur chaque répétition et chaque classe avant la synthèse. Une AUC proche de 0,5 indique une discrimination proche du hasard ; elle ne mesure pas la calibration des probabilités.
 
 **Traitement des données.** Les probabilités des sept classes sont extraites du LASSO `lambda.min` sur chaque test. Pour chaque classe, le statut réel est binarisé en « classe considérée » contre « autres classes », puis une courbe ROC est obtenue sur l'ensemble des seuils. Les 20 courbes sont interpolées sur la même grille de faux positifs et leur moyenne est représentée. L'AUC est calculée **par test et par classe** avant d'en donner la moyenne et l'écart-type ; elle n'est pas calculée sur des prédictions fusionnées entre répétitions.
 
 ```{r}
-#| label: fig-roc-lasso-par-classe
-#| fig-cap: "Courbes ROC one-vs-rest du LASSO (lambda.min) pour les sept types de couverture : courbes par test (gris), moyenne (bleu) et hasard (diagonale rouge)."
-#| fig-width: 10
-#| fig-height: 7
+#| label: preparer-roc-quatre-modeles
 #| echo: false
-
-grille_fpr <- seq(0, 1, length.out = 101)
-roc_liste <- list()
-auc_liste <- list()
-
-for (i in seq_along(covtype_lasso_batch)) {
-  fit <- covtype_lasso_batch[[i]]
-  lv <- levels(fit$true_classes)
-  proba <- fit$predictions[["lambda.min"]]$proba
-  proba <- if (length(dim(proba)) == 3) proba[, , 1] else proba
-  proba <- as.matrix(proba)
-  colnames(proba) <- lv
-
-  for (cl in lv) {
-    # Binarisation classe contre toutes les autres.
-    truth_binary <- factor(
-      ifelse(as.character(fit$true_classes) == cl, "oui", "non"),
-      levels = c("oui", "non")
-    )
-    roc_i <- yardstick::roc_curve(
-      data.frame(truth_binary = truth_binary, score = proba[, cl]),
-      truth_binary, score, event_level = "first"
-    )
-    auc_i <- yardstick::roc_auc(
-      data.frame(truth_binary = truth_binary, score = proba[, cl]),
-      truth_binary, score, event_level = "first"
-    )$.estimate
-
-    courbe <- data.frame(
-      fpr = 1 - roc_i$specificity,
-      tpr = roc_i$sensitivity
-    ) %>%
-      dplyr::group_by(fpr) %>%
-      dplyr::summarise(tpr = max(tpr), .groups = "drop") %>%
-      dplyr::arrange(fpr)
-
-    roc_liste[[length(roc_liste) + 1]] <- data.frame(
-      subset = i, classe = cl, fpr = grille_fpr,
-      tpr = approx(courbe$fpr, courbe$tpr,
-                   xout = grille_fpr, rule = 2, ties = max)$y
-    )
-    auc_liste[[length(auc_liste) + 1]] <- data.frame(
-      subset = i, classe = cl, auc = auc_i
-    )
-  }
-}
-
-roc_all <- dplyr::bind_rows(roc_liste)
-roc_mean <- roc_all %>%
-  dplyr::group_by(classe, fpr) %>%
-  dplyr::summarise(tpr = mean(tpr), .groups = "drop")
-auc_by_class <- dplyr::bind_rows(auc_liste) %>%
-  dplyr::group_by(classe) %>%
-  dplyr::summarise(auc_moyenne = mean(auc), auc_sd = sd(auc), .groups = "drop")
-
-ggplot() +
-  geom_line(data = roc_all,
-            aes(x = fpr, y = tpr, group = interaction(classe, subset)),
-            color = "grey65", alpha = 0.25) +
-  geom_line(data = roc_mean, aes(x = fpr, y = tpr),
-            color = "steelblue", linewidth = 1) +
-  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "firebrick") +
-  facet_wrap(~ classe) +
-  coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
-  labs(x = "Taux de faux positifs (1 - spécificité)",
-       y = "Taux de vrais positifs (sensibilité)",
-       caption = "Gris : chacun des 20 tests ; bleu : courbe moyenne ; rouge : hasard.") +
-  theme_minimal()
-```
-
-```{r}
-#| label: tbl-auc-lasso-par-classe
-#| echo: false
-auc_by_class %>%
-  dplyr::mutate(
-    auc_moyenne = round(auc_moyenne, 3),
-    auc_sd = round(auc_sd, 3)
-  ) %>%
-  knitr::kable(
-    col.names = c("Cover_Type", "AUC moyenne", "Écart-type"),
-    caption = "Discrimination one-vs-rest de chaque classe : AUC sur 20 tests"
-  )
-```
-
-
-
-##### Comparaison des courbes ROC et des AUC one-vs-rest des quatre modèles
-
-Les probabilités des quatre algorithmes sont traitées de manière identique : pour chaque classe et chaque répétition, on calcule une ROC *one-vs-rest* et son AUC. La courbe moyenne est obtenue par interpolation sur une grille commune de faux positifs. Les AUC sont calculées par répétition **avant** leur agrégation ; aucune répétition n'est comptée comme un échantillon indépendant.
-
-```{r}
-#| label: fig-roc-4-modeles-par-classe
-#| fig-cap: "Courbes ROC one-vs-rest moyennes sur les 20 tests, pour les sept classes et les quatre algorithmes."
-#| fig-width: 13
-#| fig-height: 12
-#| echo: false
+#| cache: false
+#| cache-lazy: false
 
 extraire_proba <- function(fit, algo) {
-  if (algo %in% c("LASSO", "Ridge")) {
-    p <- fit$predictions[["lambda.min"]]$proba
-  } else {
-    p <- fit$predictions$proba
-  }
+  p <- if (algo %in% c("LASSO", "Ridge"))
+    fit$predictions[["lambda.min"]]$proba else fit$predictions$proba
   if (length(dim(p)) == 3) p <- p[, , 1]
   p <- as.matrix(p)
   colnames(p) <- levels(fit$true_classes)
@@ -2536,10 +2579,8 @@ extraire_proba <- function(fit, algo) {
 }
 
 batches_4 <- list(
-  LASSO = covtype_lasso_batch,
-  Ridge = covtype_ridge_batch,
-  `Random Forest` = covtype_rf_batch,
-  XGBoost = covtype_xgb_batch
+  LASSO = covtype_lasso_batch, Ridge = covtype_ridge_batch,
+  `Random Forest` = covtype_rf_batch, XGBoost = covtype_xgb_batch
 )
 
 roc_4_list <- list()
@@ -2551,10 +2592,11 @@ for (algo in names(batches_4)) {
     fit <- batches_4[[algo]][[i]]
     proba <- extraire_proba(fit, algo)
     for (cl in levels(fit$true_classes)) {
-      statut <- factor(ifelse(as.character(fit$true_classes) == cl, "oui", "non"),
-                       levels = c("oui", "non"))
+      statut <- factor(ifelse(as.character(fit$true_classes) == cl,
+                              "oui", "non"), levels = c("oui", "non"))
       dat_roc <- data.frame(statut = statut, score = proba[, cl])
-      courbe_i <- yardstick::roc_curve(dat_roc, statut, score, event_level = "first") %>%
+      courbe_i <- yardstick::roc_curve(dat_roc, statut, score,
+                                        event_level = "first") %>%
         dplyr::transmute(fpr = 1 - specificity, tpr = sensitivity) %>%
         dplyr::group_by(fpr) %>%
         dplyr::summarise(tpr = max(tpr), .groups = "drop") %>%
@@ -2562,225 +2604,212 @@ for (algo in names(batches_4)) {
       roc_4_list[[length(roc_4_list) + 1L]] <- data.frame(
         algo = algo, subset = i, classe = cl, fpr = grille_fpr_4,
         tpr = approx(courbe_i$fpr, courbe_i$tpr, xout = grille_fpr_4,
-                     rule = 2, ties = max)$y
-      )
+                     rule = 2, ties = max)$y)
       auc_4_list[[length(auc_4_list) + 1L]] <- data.frame(
         algo = algo, subset = i, classe = cl,
-        auc = yardstick::roc_auc(dat_roc, statut, score, event_level = "first")$.estimate
-      )
+        auc = yardstick::roc_auc(dat_roc, statut, score,
+                                 event_level = "first")$.estimate)
     }
   }
 }
-
-roc_4_resume <- dplyr::bind_rows(roc_4_list) %>%
+roc_4_all <- dplyr::bind_rows(roc_4_list)
+roc_4_resume <- roc_4_all %>%
   dplyr::group_by(algo, classe, fpr) %>%
   dplyr::summarise(tpr = mean(tpr, na.rm = TRUE), .groups = "drop")
-
 auc_4_resume <- dplyr::bind_rows(auc_4_list) %>%
   dplyr::group_by(algo, classe) %>%
   dplyr::summarise(auc_moyenne = mean(auc, na.rm = TRUE),
                    auc_sd = sd(auc, na.rm = TRUE), .groups = "drop")
 
-ggplot(roc_4_resume, aes(fpr, tpr, color = algo)) +
-  geom_line(linewidth = 0.8) +
-  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "grey60") +
-  facet_wrap(~ classe, ncol = 3) +
-  coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
-  labs(x = "Taux de faux positifs (1 - spécificité)",
-       y = "Taux de vrais positifs (sensibilité)", color = "Algorithme") +
-  theme_minimal() +
-  theme(legend.position = "bottom")
+tracer_roc <- function(algo_choisi) {
+
+  auc_labels <- auc_4_resume %>%
+    dplyr::filter(algo == algo_choisi) %>%
+    dplyr::mutate(
+      label = paste0(
+        "AUC = ", sprintf("%.3f", auc_moyenne),
+        "\n± ", sprintf("%.3f", auc_sd)
+      ),
+      x = 0.62,
+      y = 0.18
+    )
+
+  ggplot() +
+    geom_line(
+      data = dplyr::filter(roc_4_all, algo == algo_choisi),
+      aes(fpr, tpr, group = interaction(classe, subset)),
+      color = "grey65",
+      alpha = 0.18
+    ) +
+    geom_line(
+      data = dplyr::filter(roc_4_resume, algo == algo_choisi),
+      aes(fpr, tpr, colour = classe),
+      linewidth = 1
+    ) +
+    geom_abline(
+      intercept = 0,
+      slope = 1,
+      linetype = "dashed",
+      color = couleur_hasard
+    ) +
+    geom_label(
+      data = auc_labels,
+      aes(x = x, y = y, label = label),
+      inherit.aes = FALSE,
+      size = taille_cellules,
+      label.size = 0.2
+    ) +
+    facet_wrap(~ classe, labeller = ggplot2::as_labeller(cover_labels_courts)) +
+    coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
+    labs(
+      x = "Taux de faux positifs (1 - spécificité)",
+      y = "Taux de vrais positifs (sensibilité)",
+      subtitle = algo_choisi,
+      caption = "Gris : 20 tests ; couleur : moyenne par classe ; rouge : hasard."
+    ) +
+    scale_colour_manual(values = couleurs_cover, guide = "none") +
+    theme_rapport
+}
 ```
 
-```{r}
-#| label: tbl-auc-4-modeles-par-classe
-#| echo: false
+La @fig-roc-4-modeles-grille nous réveles d'informations:
 
-auc_4_resume %>%
-  dplyr::mutate(dplyr::across(c(auc_moyenne, auc_sd), ~ round(.x, 3))) %>%
-  knitr::kable(
-    col.names = c("Algorithme", "Cover_Type", "AUC moyenne", "Écart-type"),
-    caption = "AUC one-vs-rest par classe et par algorithme (20 tests)"
-  )
-```
+* **LASSO.** Le modèle LASSO présente une bonne capacité de discrimination pour les classes 3, 4, 5, 6 et 7, avec des AUC supérieures à 0,9. Les classes 4 et 6 se distinguent particulièrement, avec des AUC respectives de 0,996 et 0,985. En revanche, les classes 1 et 2 présentent des performances plus faibles (AUC de 0,831 et 0,796). Ces valeurs demeurent néanmoins nettement supérieures à 0,5, ce qui indique une capacité de discrimination supérieure au hasard.
+* **Ridge.** Le modèle Ridge présente des performances globalement inférieures à celles du LASSO. Les classes 3, 4, 6 et 7 conservent des AUC supérieures à 0,9, tandis que celle de la classe 5 diminue à 0,870, contre 0,927 pour le LASSO. Les classes 1 et 2 affichent également des résultats plus faibles, avec des AUC respectives de 0,780 et 0,740. Le Ridge conserve donc une capacité de discrimination satisfaisante, mais reste moins performant que le LASSO pour chacune des sept classes.
+* **Random Forest.** Le Random Forest présente les meilleures performances de discrimination parmi les quatre algorithmes. Les classes 3, 4, 5, 6 et 7 atteignent des AUC supérieures à 0,98, la classe 4 obtenant une AUC de 0,999. Les classes 1 et 2, bien que relativement plus difficiles à distinguer, atteignent respectivement 0,882 et 0,860. Le modèle présente également des écarts-types très faibles entre les 20 répétitions (inférieurs ou égaux à 0,003), ce qui indique une grande stabilité des AUC observées.
+* **XGBoost.** Le modèle XGBoost présente des performances proches de celles du Random Forest, notamment pour les classes 3, 4, 6 et 7, dont les AUC sont supérieures ou égales à 0,98. Toutefois, ses résultats sont légèrement inférieurs pour plusieurs classes, particulièrement la classe 2 (0,831 contre 0,860 pour le Random Forest) et la classe 5 (0,969 contre 0,984). Les écarts-types demeurent très faibles, même si la classe 2 présente une variabilité légèrement plus élevée (0,004).
 
+**Interprétation globale.**
+Les quatre algorithmes présentent une capacité de discrimination supérieure au hasard pour l'ensemble des classes forestières. Une tendance commune apparaît : les classes 3, 4, 6 et 7 sont particulièrement bien discriminées, tandis que les classes 1 et 2 restent les plus difficiles à distinguer.
 
-## 5.5 Stabilité des performances sur 20 répétitions
+Ces différences pourraient notamment s'expliquer par le déséquilibre des effectifs entre les classes du jeu de données initial. En effet, bien que l'entraînement repose sur 2 000 observations par classe, cet effectif ne représente que 0,94 % des observations disponibles pour la classe 1 et 0,71 % pour la classe 2. À l'inverse, les classes minoritaires sont proportionnellement beaucoup plus représentées dans les échantillons d'entraînement. C'est notamment le cas de la classe 4, la moins représentée dans le jeu de données initial, pour laquelle les 2 000 observations correspondent à environ 72,9 % de son effectif total.
 
-La dispersion des scores entre répétitions mesure la sensibilité des procédures aux tirages effectués. Les 20 sous-échantillons partagent des observations : l'écart-type présenté ici est **descriptif** et n'est pas un écart-type issu de 20 expériences indépendantes.
+Par ailleurs, les jeux de test conservent une distribution proche de celle du jeu initial, avec un nombre nettement plus important d'observations appartenant aux classes 1 et 2. Il est donc possible que l'échantillonnage équilibré utilisé pour l'entraînement ne permette pas de représenter toute l'hétérogénéité environnementale de ces classes majoritaires, contrairement aux classes minoritaires pour lesquelles une proportion plus importante des observations disponibles est mobilisée. Cette hypothèse pourrait contribuer à expliquer les différences de discrimination observées, sans toutefois permettre d'établir un lien de causalité direct.
 
-```{r}
-#| label: fig-stabilite-4-modeles
-#| fig-cap: "Distribution des performances des quatre algorithmes sur les 20 répétitions : points individuels et boîte de dispersion."
-#| fig-width: 11
-#| fig-height: 7
-#| echo: false
-
-scores_4_modeles %>%
-  dplyr::filter(metric %in% c("accuracy", "kap", "f_meas", "roc_auc")) %>%
-  ggplot(aes(x = algo, y = value)) +
-  geom_boxplot(outlier.shape = NA, alpha = 0.25) +
-  geom_jitter(width = 0.12, alpha = 0.35, size = 0.9) +
-  facet_wrap(~ metric, scales = "free_y") +
-  labs(x = NULL, y = "Score par répétition") +
-  theme_minimal() +
-  theme(axis.text.x = element_text(angle = 25, hjust = 1))
-```
+Enfin, le Random Forest présente globalement les meilleures performances de discrimination, avec les AUC les plus élevées ou équivalentes pour l'ensemble des classes forestières.
 
 ```{r}
-#| label: tbl-stabilite-4-modeles
-#| echo: false
-
-scores_4_modeles %>%
-  dplyr::group_by(algo, metric) %>%
-  dplyr::summarise(moyenne = mean(value, na.rm = TRUE),
-                   ecart_type = sd(value, na.rm = TRUE),
-                   minimum = min(value, na.rm = TRUE),
-                   maximum = max(value, na.rm = TRUE),
-                   .groups = "drop") %>%
-  dplyr::mutate(dplyr::across(where(is.numeric), ~ round(.x, 3))) %>%
-  knitr::kable(caption = "Stabilité descriptive des quatre modèles sur les 20 répétitions")
-```
-
-## 5.6 Comparaison appariée des modèles
-
-##### Comparaison appariée LASSO, Ridge, Random Forest et XGBoost (mêmes 20 couples entraînement/test)
-
-```{r}
-#| label: fig-comparaison-4-modeles
-#| fig-cap: "Comparaison appariée de LASSO, Ridge, Random Forest et XGBoost sur les mêmes 20 tests : une ligne grise par sous-échantillon, point bleu = moyenne."
-#| fig-width: 10
+#| label: fig-roc-4-modeles-grille
+#| fig-cap: "Courbes ROC one-vs-rest : LASSO, Ridge, Random Forest et XGBoost."
+#| layout-ncol: 2
+#| fig-width: 7
 #| fig-height: 6
 #| echo: false
+#| warning: false
 
-comparaison <- dplyr::bind_rows(
-  lasso_min %>% dplyr::transmute(subset, metric, value, algo = "LASSO"),
-  ridge_min %>% dplyr::transmute(subset, metric, value, algo = "Ridge"),
-  rf_long   %>% dplyr::transmute(subset, metric, value, algo = "Random Forest"),
-  xgb_long  %>% dplyr::transmute(subset, metric, value, algo = "XGBoost")
-) %>%
-  dplyr::mutate(algo = factor(algo, levels = c("LASSO", "Ridge", "Random Forest", "XGBoost")))
-
-comparaison %>%
-  dplyr::filter(metric %in% c("accuracy", "kap", "f_meas", "roc_auc")) %>%
-  ggplot(aes(x = algo, y = value, group = subset)) +
-  geom_line(color = "grey70", alpha = 0.5) +
-  geom_point(color = "grey40") +
-  stat_summary(aes(group = 1), fun = mean, geom = "point", color = "steelblue", size = 3) +
-  facet_wrap(~ metric, scales = "free_y") +
-  labs(x = NULL, y = "Score") +
-  theme_minimal()
+tracer_roc("LASSO")
+tracer_roc("Ridge")
+tracer_roc("Random Forest")
+tracer_roc("XGBoost")
 ```
+
+## Performances par classe : rappel, précision et F1-score (quatre modèles) {#sec-performances-par-classe}
+
+Le graphique suivant **synthétise les analyses séparées des matrices de confusion** (@sec-matrices-confusions-title). Le rappel correspond à leur normalisation par classe réelle, la précision à leur normalisation par classe prédite, et le F1-score combine ces deux indicateurs. Les scores sont calculés pour chacune des 20 répétitions avant d'être moyennés, sans fusionner les observations des tests.
+
+**Analyse comparative.** [A COMPLETER ICI ⚠️ VOIR 5.3 POUR STYLE] préciser les classes sur lesquelles les modèles se distinguent, en renvoyant aux matrices correspondantes plutôt que de reproduire leurs commentaires.
 
 ```{r}
-#| label: tbl-comparaison-rf-lasso
+#| label: fig-precision-rappel-f1-4-modeles
+#| fig-cap: "Rappel, précision et F1-score par classe et modèle : moyennes et écarts-types sur 20 répétitions."
+#| fig-width: 11
+#| fig-height: 12
 #| echo: false
 
-# Différence RF - LASSO par sous-échantillon, puis moyenne et écart-type
-comparaison %>%
-  dplyr::filter(algo %in% c("LASSO", "Random Forest")) %>%
-  tidyr::pivot_wider(names_from = algo, values_from = value) %>%
-  dplyr::mutate(diff = `Random Forest` - LASSO) %>%
-  dplyr::group_by(metric) %>%
-  dplyr::summarise(LASSO = mean(LASSO), RF = mean(`Random Forest`),
-                   diff_moyenne = mean(diff), diff_sd = sd(diff),
-                   rf_meilleur_n = sum(diff > 0), .groups = "drop") %>%
-  dplyr::mutate(dplyr::across(where(is.numeric), ~ round(.x, 3))) %>%
-  knitr::kable(
-    col.names = c("Métrique", "LASSO", "Random Forest", "Diff. moyenne (RF - LASSO)",
-                  "Écart-type des diff.", "Nb de tests où RF > LASSO"),
-    caption = "Comparaison appariée Random Forest vs LASSO sur les 20 sous-échantillons"
-  )
+per_class_scores <- function(df) {
+  dplyr::bind_rows(lapply(levels(df$observed), function(cl) {
+    df %>% dplyr::group_by(algo, subset) %>%
+      dplyr::summarise(
+        class = cl,
+        TP = sum(as.character(predicted) == cl & as.character(observed) == cl),
+        FP = sum(as.character(predicted) == cl & as.character(observed) != cl),
+        FN = sum(as.character(predicted) != cl & as.character(observed) == cl),
+        .groups = "drop")
+  })) %>%
+    dplyr::mutate(
+      precision = dplyr::if_else(TP + FP > 0, TP / (TP + FP), 0),
+      recall = dplyr::if_else(TP + FN > 0, TP / (TP + FN), 0),
+      f1 = dplyr::if_else(2 * TP + FP + FN > 0,
+                          2 * TP / (2 * TP + FP + FN), 0))
+}
+
+per_class_4 <- per_class_scores(predictions_4_modeles)
+per_class_4_resume <- per_class_4 %>%
+  tidyr::pivot_longer(c(recall, precision, f1),
+                      names_to = "metric", values_to = "value") %>%
+  dplyr::group_by(algo, class, metric) %>%
+  dplyr::summarise(moyenne = mean(value), sd = sd(value), .groups = "drop") %>%
+  dplyr::mutate(metric = factor(metric,
+    levels = c("recall", "precision", "f1"),
+    labels = c("Rappel", "Précision", "F1-score")))
+
+ggplot(per_class_4_resume, aes(x = class, y = moyenne, fill = metric)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  geom_errorbar(aes(ymin = pmax(0, moyenne - sd),
+                    ymax = pmin(1, moyenne + sd)),
+                position = position_dodge(width = 0.8), width = 0.15) +
+  facet_wrap(~ algo, ncol = 1) +
+  scale_fill_manual(values = couleurs_metriques) +
+  scale_y_continuous(breaks = seq(0, 1, 0.2)) +
+  scale_x_discrete(labels = cover_labels_courts) +
+  coord_cartesian(ylim = c(0, 1)) +
+  labs(x = "Cover_Type", y = "Score moyen (± écart-type)", fill = NULL) +
+  theme_rapport + theme(legend.position = "bottom")
 ```
+
+## Synthèse : performances moyennes par modèle et choix du meilleur algorithme
+
+**Question scientifique.** Quel algorithme présente les meilleures performances **en moyenne sur les 20 répétitions, toutes classes confondues** ?
+
+**Méthode.** Pour la précision, le rappel et le F1-score, la moyenne *macro* accorde le même poids aux sept classes, contrairement à l'accuracy. Chaque métrique est d'abord calculée sur chaque répétition, puis moyennée par modèle. Une valeur élevée est favorable pour les trois métriques retenues. Le F1-score macro est la moyenne des F1-scores par classe, et non le F1-score calculé à partir du rappel et de la précision macro.
+
+**Interprétation et sélection.**
+[A COMPLETER ICI ⚠️ VOIR 5.3 POUR STYLE]
+Le modèle retenu doit être justifié en privilégiant explicitement une métrique principale (par exemple le F1 macro si les sept classes comptent autant), puis en vérifiant les autres métriques, la stabilité (@sec-stabilite-performances-title), les confusions (@sec-matrices-confusions-title) et les ROC (@sec-courbes-roc-auc-title). Il n'existe pas de vainqueur universel sans choix préalable du critère. Les performances du modèle retenu sont descriptives et dépendent du protocole d'échantillonnage.
 
 ```{r}
-#| label: tbl-comparaison-ridge-lasso
+#| label: fig-comparaison-moyennes-quatre-modeles
+#| fig-cap: "Performances moyennes (sur 20 tests) par algorithme et métrique, toutes classes confondues ; barres = ± 1 écart-type descriptif."
+#| fig-width: 12
+#| fig-height: 8
 #| echo: false
 
-# Différence Ridge - LASSO par sous-échantillon, puis moyenne et écart-type
-comparaison %>%
-  dplyr::filter(algo %in% c("LASSO", "Ridge")) %>%
-  tidyr::pivot_wider(names_from = algo, values_from = value) %>%
-  dplyr::mutate(diff = Ridge - LASSO) %>%
-  dplyr::group_by(metric) %>%
-  dplyr::summarise(LASSO = mean(LASSO), Ridge = mean(Ridge),
-                   diff_moyenne = mean(diff), diff_sd = sd(diff),
-                   ridge_meilleur_n = sum(diff > 0), .groups = "drop") %>%
-  dplyr::mutate(dplyr::across(where(is.numeric), ~ round(.x, 3))) %>%
-  knitr::kable(
-    col.names = c("Métrique", "LASSO", "Ridge", "Diff. moyenne (Ridge - LASSO)",
-                  "Écart-type des diff.", "Nb de tests où Ridge > LASSO"),
-    caption = "Comparaison appariée Ridge vs LASSO sur les 20 sous-échantillons"
-  )
+scores_macro_4 <- per_class_4 %>%
+  group_by(algo, subset) %>%
+  summarise(across(c(recall, precision, f1), mean), .groups = "drop")
+
+resume_global_4 <- scores_macro_4 %>%
+  tidyr::pivot_longer(c(recall, precision, f1), names_to = "metric", values_to = "value") %>%
+  group_by(algo, metric) %>%
+  summarise(moyenne = mean(value), ecart_type = sd(value), .groups = "drop") %>%
+  mutate(metric = factor(metric, levels = c("recall", "precision", "f1"),
+                         labels = c("Rappel macro", "Précision macro", "F1-score macro")),
+         algo = factor(algo, levels = names(couleurs_modeles)))
+
+ggplot(resume_global_4, aes(metric, moyenne, fill = algo)) +
+  geom_col(position = position_dodge(width = 0.85), width = 0.75) +
+  geom_errorbar(aes(ymin = pmax(0, moyenne - ecart_type),
+                    ymax = pmin(1, moyenne + ecart_type)),
+                position = position_dodge(width = 0.85), width = 0.12) +
+  geom_text(aes(y = pmin(1, moyenne + ecart_type), label = sprintf("%.3f", moyenne)),
+            position = position_dodge(width = 0.85), vjust = -0.5, size = taille_annotations) +
+  scale_fill_manual(values = couleurs_modeles) +
+  scale_y_continuous(breaks = seq(0, 1, 0.1)) +
+  coord_cartesian(ylim = c(0, 1.07)) +
+  labs(x = NULL, y = "Score macro moyen (± écart-type)", fill = "Modèle") +
+  theme_rapport
 ```
 
-```{r}
-#| label: tbl-comparaison-rf-ridge
-#| echo: false
+# conclusion méthodologiques
 
-# Différence RF - Ridge par sous-échantillon, puis moyenne et écart-type
-comparaison %>%
-  dplyr::filter(algo %in% c("Ridge", "Random Forest")) %>%
-  tidyr::pivot_wider(names_from = algo, values_from = value) %>%
-  dplyr::mutate(diff = `Random Forest` - Ridge) %>%
-  dplyr::group_by(metric) %>%
-  dplyr::summarise(Ridge = mean(Ridge), RF = mean(`Random Forest`),
-                   diff_moyenne = mean(diff), diff_sd = sd(diff),
-                   rf_meilleur_n = sum(diff > 0), .groups = "drop") %>%
-  dplyr::mutate(dplyr::across(where(is.numeric), ~ round(.x, 3))) %>%
-  knitr::kable(
-    col.names = c("Métrique", "Ridge", "Random Forest", "Diff. moyenne (RF - Ridge)",
-                  "Écart-type des diff.", "Nb de tests où RF > Ridge"),
-    caption = "Comparaison appariée Random Forest vs Ridge sur les 20 sous-échantillons"
-  )
-```
+Méthodlogiquement ... [A COMPLETER ICI ⚠️ VOIR 5.3 POUR STYLE]
 
+Les 20 répétitions partagent certaines observations : leur dispersion est descriptive et les scores ne doivent pas être traités comme 20 observations indépendantes pour construire un test naïf. Les jeux d'entraînement sont équilibrés entre classes, contrairement aux jeux de test, ce qui peut affecter la précision par classe et la calibration des probabilités.
 
+La sélection de `lambda.min` est effectuée par validation croisée sur les données d'entraînement pour LASSO et Ridge, alors que Random Forest et XGBoost utilisent des configurations fixes sans recherche systématique. La comparaison porte donc sur les **procédures étudiées**, et non sur les meilleurs hyperparamètres possibles de chaque famille. Les tests baseline de 100 observations par classe sont distincts du protocole principal.
 
+# Conclusion Écologique 
 
-
-##### Comparaisons appariées avec XGBoost
-
-Pour chaque indicateur, on soustrait les scores obtenus sur **le même sous-échantillon**. Une différence positive signifie que XGBoost obtient un score plus élevé ; pour la log-loss, une différence négative représente au contraire une amélioration. Les écarts-types des différences sont descriptifs et ne constituent pas des erreurs standards indépendantes.
-
-```{r}
-#| label: tbl-comparaisons-paires-xgb
-#| echo: false
-
-comparaisons_xgb <- comparaison %>%
-  dplyr::filter(algo %in% c("LASSO", "Ridge", "Random Forest", "XGBoost")) %>%
-  tidyr::pivot_wider(id_cols = c(subset, metric), names_from = algo, values_from = value)
-
-paires_xgb <- c("LASSO", "Ridge", "Random Forest")
-comparaisons_xgb_resume <- dplyr::bind_rows(lapply(paires_xgb, function(reference) {
-  diff <- comparaisons_xgb[["XGBoost"]] - comparaisons_xgb[[reference]]
-  tibble::tibble(metric = comparaisons_xgb$metric, reference = reference, difference = diff) %>%
-    dplyr::group_by(reference, metric) %>%
-    dplyr::summarise(diff_moyenne = mean(difference, na.rm = TRUE),
-                     diff_sd = sd(difference, na.rm = TRUE),
-                     xgb_superieur_n = sum(difference > 0, na.rm = TRUE),
-                     tests_valides = sum(!is.na(difference)), .groups = "drop")
-}))
-
-comparaisons_xgb_resume %>%
-  dplyr::mutate(dplyr::across(c(diff_moyenne, diff_sd), ~ round(.x, 3))) %>%
-  knitr::kable(
-    col.names = c("Référence", "Métrique", "Différence moyenne (XGB - réf.)",
-                  "Écart-type des différences", "Tests XGB > réf.", "Tests valides"),
-    caption = "Comparaison appariée de XGBoost avec chacun des trois autres modèles"
-  )
-```
-
-
-## 5.7 Limites méthodologiques
-
-##### Synthèse et limites de l'évaluation
-
-Les évaluations précédentes distinguent trois dimensions complémentaires : **l'efficacité globale** (accuracy et Kappa), **la fiabilité de chaque classe** (matrices de confusion, sensibilité, précision et F1-score) et **la discrimination probabiliste** (ROC-AUC), pour les quatre algorithmes. L'accuracy seule ne permet pas d'établir si les sept types de couverture forestière sont correctement identifiés, compte tenu du déséquilibre marqué des classes du jeu de test. L'analyse par classe est donc indispensable pour caractériser les limites pratiques de chaque modèle dans un inventaire forestier.
-
-Les 20 répétitions permettent d'apprécier la sensibilité des performances aux tirages train/test, mais ces répétitions ne sont pas indépendantes, puisque certaines observations reviennent dans plusieurs sous-échantillons. Les tests conservent une distribution proche de celle du jeu initial, tandis que l'apprentissage est équilibré par classe : ce choix favorise l'exposition du modèle aux classes minoritaires, mais peut modifier ses probabilités prédites. Enfin, les partitions étant aléatoires et non spatiales, elles ne démontrent pas à elles seules que le modèle se généraliserait correctement à des territoires géographiques entièrement nouveaux.
-
-Les comparaisons entre algorithmes sont réalisées sur **les mêmes 20 couples entraînement/test**, afin de permettre une comparaison appariée pertinente. Les résultats des baselines entraînés sur 100 observations par classe (annexe) ne doivent pas être comparés directement à ceux des quatre algorithmes entraînés sur 2 000 observations par classe. Random Forest et XGBoost utilisent des hyperparamètres fixés sans recherche systématique, contrairement à la sélection de lambda par validation croisée pour LASSO et Ridge.
 
 
 
@@ -2819,8 +2848,6 @@ Avec les hyperparamètres par défaut (`mtry` = `r rf_100_fit$params$mtry`, `min
 
 
 # Références méthodologiques
-
-
 
 Robles-Guerrero, A., Saucedo-Anaya, T., González-Ramírez, E., & De la Rosa-Vargas, J. I. (2019). *Analysis of a multiclass classification problem by Lasso Logistic Regression and Singular Value Decomposition to identify sound patterns in queenless bee colonies*. Computers and Electronics in Agriculture, 159, 69–74. Voir notamment p. 71–72 (AUC par classe et séparation entraînement/test).
 
