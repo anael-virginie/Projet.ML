@@ -38,7 +38,7 @@ editor:
   markdown:
     canonical: false
     wrap: 72
-bibliography: creferences.bib
+bibliography: references.bib
 ---
 
 # Importation et préparation des données
