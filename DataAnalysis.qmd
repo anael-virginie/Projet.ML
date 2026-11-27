@@ -2395,7 +2395,14 @@ Les analyses reposent sur les **20 mêmes couples entraînement/test** pour LASS
 
 **Lecture des figures.** Chaque point représente un des 20 jeux de test ; les boîtes indiquent la médiane et la dispersion interquartile. Les différences observées ne constituent pas des intervalles de confiance puisque les échantillons se recouvrent.
 
-**Interprétation.** À compléter à partir de la dispersion des scores : amplitudes entre les répétitions, éventuels tirages atypiques et comparaison de la régularité entre les quatre modèles.
+**Interprétation.**
+
+- Les distributions des scores sont globalement resserrées pour les quatre algorithmes : les vingt répétitions produisent des valeurs proches, avec des écarts interquartiles modestes et sans variation majeure du classement des modèles.
+- Le Random Forest obtient systématiquement les meilleurs scores, notamment pour l'accuracy (environ 0,71–0,72), le F1-score macro (environ 0,63–0,64) et l'AUC multiclasses (environ 0,98). XGBoost arrive en deuxième position, suivi du LASSO puis du Ridge.
+- Le Ridge présente les valeurs centrales les plus faibles (accuracy voisine de 0,55 et F1 macro proche de 0,46). Les quelques observations plus éloignées des médianes ne remettent pas en cause la hiérarchie observée.
+- Cette faible dispersion traduit une stabilité descriptive vis-à-vis des vingt tirages utilisés, mais ne permet pas de déduire une incertitude statistique indépendante, car les jeux d'entraînement et de test se recouvrent entre répétitions.
+
+[ADDED TEXT]
 
 ```{r}
 #| label: fig-stabilite-4-modeles
@@ -2547,7 +2554,14 @@ tracer_matrices_cote_a_cote("LASSO")
 
 ### Ridge
 
-**Interprétation conjointe des deux matrices.** [À compléter après lecture des résultats : classes bien reconnues, principales confusions, fiabilité des classes prédites et écarts entre rappel et précision.]
+**Interprétation conjointe des deux matrices.**
+
+- La matrice normalisée par classe réelle montre que le Ridge identifie surtout les classes 4 (rappel de 0,85) et 7 (0,82). Le rappel est plus modéré pour les classes 5 (0,68), 1 et 6 (0,60 chacune), et reste particulièrement faible pour les classes 2 (0,49) et 3 (0,50).
+- Les confusions principales concernent les classes 1 et 2 : 23 % des observations de classe 2 sont attribuées à la classe 1, tandis que 21 % des observations de classe 1 sont prédites comme classe 2. La classe 2 est aussi souvent prédite comme classe 5 (20 %). Entre les classes 3 et 6, 29 % des observations de classe 3 sont attribuées à la classe 6 et 20 % des observations de classe 6 à la classe 3.
+- La normalisation par classe prédite révèle une précision élevée pour la classe 2 (0,75), mais faible pour les classes 4 (0,22), 5 (0,08) et 6 (0,29). La classe 4 illustre donc un contraste important : elle est souvent retrouvée lorsqu'elle est réellement présente, mais une grande partie des observations prédites dans cette classe appartiennent à d'autres classes.
+- Le Ridge présente ainsi une capacité de reconnaissance très inégale selon les types forestiers. La distinction entre rappel et précision est indispensable pour ne pas assimiler un rappel élevé à une prédiction fiable.
+
+[ADDED TEXT]
 
 ```{r}
 #| label: fig-matrices-ridge
@@ -2561,7 +2575,14 @@ tracer_matrices_cote_a_cote("Ridge")
 
 ### Random Forest
 
-**Interprétation conjointe des deux matrices.** [À compléter après lecture des résultats : classes bien reconnues, principales confusions, fiabilité des classes prédites et écarts entre rappel et précision.] [A COMPLETER ICI ⚠️ VOIR 5.3 ET 5.2.1 POUR STYLE]
+**Interprétation conjointe des deux matrices.**
+
+- Le Random Forest atteint des rappels très élevés pour les classes 4 (0,97), 7 (0,96) et 5 (0,93). Les classes 6 (0,85), 3 (0,76) et 1 (0,74) sont également bien reconnues, tandis que la classe 2 reste la moins bien détectée (0,65).
+- Les erreurs les plus visibles concernent la confusion entre les classes 1 et 2 : 19 % des observations réellement en classe 2 sont prédites comme classe 1 et 15 % des observations de classe 1 sont attribuées à la classe 2. Les classes 3 et 6 conservent aussi une confusion réciproque (15 % des observations de classe 3 vers la classe 6 et 10 % dans l'autre sens).
+- La matrice de précision nuance les rappels élevés : la classe 2 obtient une précision de 0,85, mais les classes 4 et 5 n'atteignent respectivement que 0,44 et 0,21. Une grande partie des observations prédites comme classe 5 provient en réalité de la classe 2.
+- Le Random Forest améliore nettement la reconnaissance des différentes classes par rapport au Ridge, sans supprimer les faux positifs dans les catégories moins fréquentes. Son avantage doit donc s'apprécier à l'aide des deux normalisations conjointement.
+
+[ADDED TEXT]
 
 ```{r}
 #| label: fig-matrices-rf
@@ -2575,7 +2596,14 @@ tracer_matrices_cote_a_cote("Random Forest")
 
 ### XGBoost
 
-**Interprétation conjointe des deux matrices.** [À compléter après lecture des résultats : classes bien reconnues, principales confusions, fiabilité des classes prédites et écarts entre rappel et précision.] [A COMPLETER ICI ⚠️ VOIR 5.3 ET 5.2.1 POUR STYLE]
+**Interprétation conjointe des deux matrices.**
+
+- Le modèle XGBoost obtient ses rappels les plus élevés pour les classes 4 et 7 (0,96 chacune), puis pour la classe 5 (0,92). Les classes 6 (0,79), 1 (0,72) et 3 (0,71) sont moins bien reconnues, tandis que la classe 2 atteint seulement 0,53.
+- Les confusions les plus marquées concernent les classes 1 et 2 : 23 % des observations de classe 2 sont prédites comme classe 1, et 14 % des observations de classe 1 comme classe 2. La classe 2 est également confondue avec la classe 5 (18 %). Les classes 3 et 6 conservent une confusion notable : 21 % des observations de classe 3 sont attribuées à la classe 6.
+- La classe 2 présente la meilleure précision (0,83), devant la classe 3 (0,74) et la classe 1 (0,70). À l'inverse, malgré des rappels supérieurs à 0,90, les classes 4 et 5 n'atteignent que 0,48 et 0,13 en précision, ce qui indique de nombreux faux positifs.
+- XGBoost se rapproche des performances du Random Forest, mais demeure moins performant sur plusieurs rappels, notamment pour les classes 2, 3 et 6. Les deux modèles partagent néanmoins la difficulté de concilier rappel élevé et précision élevée pour les classes les moins représentées dans le test.
+
+[ADDED TEXT]
 
 ```{r}
 #| label: fig-matrices-xgb
@@ -2589,7 +2617,15 @@ tracer_matrices_cote_a_cote("XGBoost")
 
 ### Interprétation globale des matrices de confusion
 
-**Comparaison des quatre modèles.** [À compléter après lecture des quatre paires de matrices : identifier les confusions communes, les erreurs propres à certains algorithmes et les principales améliorations entre LASSO, Ridge, Random Forest et XGBoost. Confronter en particulier les classes présentant un rappel élevé mais une faible précision.]  [A COMPLETER ICI ⚠️ VOIR 5.3 ET 5.2.1 POUR STYLE]
+**Comparaison des quatre modèles.**
+
+- Les quatre algorithmes rencontrent des difficultés communes pour distinguer certaines classes : les confusions entre les classes 1 et 2, ainsi qu'entre les classes 3 et 6, persistent quel que soit le modèle. Cette récurrence suggère des frontières de classification plus difficiles à établir avec les seules variables cartographiques considérées.
+- Le passage des modèles pénalisés aux modèles arborés améliore nettement le rappel de plusieurs classes. Pour la classe 3, il passe d'environ 0,50 avec Ridge à 0,76 avec Random Forest et 0,71 avec XGBoost ; pour la classe 5, il passe de 0,68 à 0,93 et 0,92 respectivement.
+- Le Random Forest présente globalement la meilleure diagonale de rappel : 0,97 pour la classe 4, 0,96 pour la classe 7 et 0,93 pour la classe 5. XGBoost donne des résultats proches, mais légèrement inférieurs pour plusieurs classes, notamment la classe 2 (0,53 contre 0,65).
+- Le rappel élevé des classes rares ne garantit toutefois pas une bonne précision. Avec Random Forest, la classe 5 atteint 0,93 en rappel mais seulement 0,21 en précision ; la classe 4 atteint 0,97 en rappel contre 0,44 en précision. Ce déséquilibre reflète notamment l'afflux de faux positifs dans ces catégories.
+- La classe 2 se distingue à l'inverse par une précision élevée (0,85 avec Random Forest et 0,83 avec XGBoost) alors que son rappel reste inférieur (0,65 et 0,53). Ces résultats montrent que le choix d'un modèle dépend aussi du coût relatif des omissions et des fausses attributions.
+
+[ADDED TEXT]
 
 **Lien avec les performances par classe.** Les matrices précisent *entre quelles classes* surviennent les erreurs ; la @sec-performances-par-classe synthétise le rappel, la précision et le F1-score par classe pour comparer directement les modèles. Ces métriques ne détaillent pas, à elles seules, les classes d'origine et de destination des confusions.
 
@@ -2751,7 +2787,15 @@ tracer_roc("XGBoost")
 
 Le graphique suivant **synthétise les analyses séparées des matrices de confusion** (@sec-matrices-confusions-title). Le rappel correspond à leur normalisation par classe réelle, la précision à leur normalisation par classe prédite, et le F1-score combine ces deux indicateurs. Les scores sont calculés pour chacune des 20 répétitions avant d'être moyennés, sans fusionner les observations des tests.
 
-**Analyse comparative.** [A COMPLETER ICI ⚠️ VOIR 5.3 POUR STYLE] préciser les classes sur lesquelles les modèles se distinguent, en renvoyant aux matrices correspondantes plutôt que de reproduire leurs commentaires.
+**Analyse comparative.**
+
+- Les méthodes arborées obtiennent globalement de meilleurs scores par classe que les régressions pénalisées. Le Random Forest présente les F1-scores les plus élevés ou parmi les plus élevés pour la plupart des classes, tandis que XGBoost est généralement proche.
+- Le gain le plus visible concerne les classes 3, 4, 5 et 6 : le Random Forest améliore surtout le rappel, mais le F1-score n'augmente pas dans les mêmes proportions lorsque la précision reste faible. Cette différence est particulièrement nette pour les classes 4 et 5.
+- La classe 2 conserve un profil atypique : sa précision est relativement élevée pour les quatre algorithmes, mais son rappel demeure limité. À l'inverse, les classes 4, 5 et 7 sont souvent correctement retrouvées parmi les observations réellement présentes, alors que leurs prédictions positives comportent davantage de faux positifs.
+- La classe 1 présente un compromis plus équilibré entre rappel et précision que plusieurs classes minoritaires, notamment avec Random Forest. Pour détailler les erreurs responsables de ces écarts, il convient de revenir aux matrices de confusion de la @sec-matrices-confusions-title.
+- Les faibles barres d'écart-type indiquent que les différences observées entre modèles se reproduisent de manière assez régulière sur les vingt tirages, sans constituer pour autant une preuve de significativité statistique.
+
+[ADDED TEXT]
 
 ```{r}
 #| label: fig-precision-rappel-f1-4-modeles
@@ -2809,7 +2853,13 @@ ggplot(per_class_4_resume, aes(x = class, y = moyenne, fill = metric)) +
 **Méthode.** Pour la précision, le rappel et le F1-score, la moyenne *macro* accorde le même poids aux sept classes, contrairement à l'accuracy. Chaque métrique est d'abord calculée sur chaque répétition, puis moyennée par modèle. Une valeur élevée est favorable pour les trois métriques retenues. Le F1-score macro est la moyenne des F1-scores par classe, et non le F1-score calculé à partir du rappel et de la précision macro.
 
 **Interprétation et sélection.**
-[A COMPLETER ICI ⚠️ VOIR 5.3 POUR STYLE]
+- Le Random Forest apparaît comme le meilleur candidat au regard des résultats du protocole étudié. Dans le HTML rendu, il présente le F1-score macro le plus élevé (environ 0,64), devant XGBoost (environ 0,59), le LASSO (environ 0,50) et le Ridge (environ 0,46).
+- Ce classement est cohérent avec les autres indicateurs globaux : le Random Forest obtient l'accuracy et le Kappa les plus élevés, une AUC multiclasses proche de 0,98 et la log-loss la plus faible des quatre approches.
+- Sa supériorité globale ne signifie pas que toutes les classes sont prédites avec une précision satisfaisante. Les classes 4 et 5, en particulier, présentent un rappel très élevé mais une proportion importante de faux positifs ; cette limite doit accompagner toute recommandation d'utilisation du modèle.
+- XGBoost constitue une alternative crédible, mais ses résultats sont légèrement moins favorables dans cette comparaison réalisée avec les configurations choisies. Il ne s'agit pas d'une comparaison exhaustive après optimisation des hyperparamètres.
+
+[ADDED TEXT]
+
 Le modèle retenu doit être justifié en privilégiant explicitement une métrique principale (par exemple le F1 macro si les sept classes comptent autant), puis en vérifiant les autres métriques, la stabilité (@sec-stabilite-performances-title), les confusions (@sec-matrices-confusions-title) et les ROC (@sec-courbes-roc-auc-title). Il n'existe pas de vainqueur universel sans choix préalable du critère. Les performances du modèle retenu sont descriptives et dépendent du protocole d'échantillonnage.
 
 ```{r}
@@ -2848,16 +2898,26 @@ ggplot(resume_global_4, aes(metric, moyenne, fill = algo)) +
 
 # conclusion méthodologiques
 
-Méthodlogiquement ... [A COMPLETER ICI ⚠️ VOIR 5.3 POUR STYLE]
+- La comparaison a été conduite sur les mêmes vingt découpages train/test pour les quatre algorithmes, ce qui facilite une lecture cohérente de leurs différences de performance. L'utilisation de plusieurs métriques permet de ne pas limiter le diagnostic à l'accuracy, particulièrement sensible à la composition du jeu de test.
+- Le contraste entre rappel et précision montre que l'évaluation doit rester multiclasse : un modèle peut détecter une catégorie avec un rappel élevé tout en attribuant à tort de nombreuses observations à cette même catégorie. Les matrices de confusion, les F1-scores par classe et les ROC apportent donc des informations complémentaires.
+- Dans le cadre précis de ces données, des prédicteurs et des réglages utilisés, le Random Forest fournit le compromis global le plus favorable. Ce résultat porte sur les procédures effectivement comparées et ne prouve pas une supériorité générale de la famille Random Forest.
+- La réutilisation des modèles enregistrés permet de reproduire les analyses sans réentraînement, mais la comparabilité des résultats reste conditionnée au maintien du même jeu de données et des mêmes découpages. Le mode `ignore.rds.check.force` contourne les contrôles de correspondance des fichiers et ne doit pas être interprété comme une validation de leur cohérence.
+
+[ADDED TEXT]
 
 Les 20 répétitions partagent certaines observations : leur dispersion est descriptive et les scores ne doivent pas être traités comme 20 observations indépendantes pour construire un test naïf. Les jeux d'entraînement sont équilibrés entre classes, contrairement aux jeux de test, ce qui peut affecter la précision par classe et la calibration des probabilités.
 
 La sélection de `lambda.min` est effectuée par validation croisée sur les données d'entraînement pour LASSO et Ridge, alors que Random Forest et XGBoost utilisent des configurations fixes sans recherche systématique. La comparaison porte donc sur les **procédures étudiées**, et non sur les meilleurs hyperparamètres possibles de chaque famille. Les tests baseline de 100 observations par classe sont distincts du protocole principal.
 
-# Conclusion Écologique 
+# Conclusion Écologique
 
+- Les résultats montrent que les sept catégories de couverture forestière ne présentent pas la même facilité de discrimination à partir des variables topographiques et pédologiques du jeu Covertype. Les classes 4 et 7 sont notamment très bien détectées par les modèles arborés, tandis que les classes 1 et 2 restent plus fréquemment confondues.
+- Les confusions récurrentes entre les classes 1 (Épicéa/Sapin) et 2 (Pin tordu), ainsi qu'entre les classes 3 (Pin ponderosa) et 6 (Douglas), sont compatibles avec un chevauchement de leurs conditions environnementales. Toutefois, les matrices ne permettent pas, à elles seules, d'établir la cause écologique de ces erreurs.
+- L'amélioration apportée par Random Forest et XGBoost suggère que les relations entre les caractéristiques du terrain et les classes de végétation ne sont pas entièrement décrites par les frontières de décision des modèles linéaires pénalisés utilisés ici. Cette observation statistique ne démontre pas à elle seule un mécanisme écologique particulier.
+- Pour les classes minoritaires, un rappel élevé accompagné d'une faible précision invite à la prudence dans un contexte d'inventaire : une bonne détection des zones réellement occupées par une couverture peut s'accompagner d'une surestimation des surfaces attribuées à cette catégorie.
+- Enfin, ce jeu de données repose sur des variables cartographiques et ne comporte pas de mesures directes de la composition floristique ou de télédétection. Une validation écologique supplémentaire, idéalement sur des sites indépendants et avec des observations de terrain, serait nécessaire avant d'extrapoler ces performances à d'autres régions ou périodes.
 
-
+[ADDED TEXT]
 
 # Annexe A. Analyse auxiliaire des modèles de référence
 
