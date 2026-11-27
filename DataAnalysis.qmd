@@ -1,4 +1,4 @@
- ---
+---
 title: "Analyse du jeu de données Covertype"
 author:
   - name: "Anaël Lenquette"
@@ -972,7 +972,9 @@ for (i in 1:n.subsets) {
 
 ## Standardisation des variables
 
-Afin d'homogénéiser les effectifs entre classes, un sous-échantillonnage stratifié a été réalisé : `r n.samples` observations par classe ont été retenues pour l'entraînement, ce qui correspond à `r round(100 * n.samples / min(table(covtype$Cover_Type)), 1)` % de l'effectif de la classe la moins représentée (`Cover_Type` = `r names(which.min(table(covtype$Cover_Type)))`, `r format(min(table(covtype$Cover_Type)), big.mark = " ")` observations). Le jeu de test a été constitué, pour chaque classe, à partir des observations restantes (celles non retenues pour l'entraînement), en prélevant `r 100 * prop.test` % de l'effectif total de la classe, de sorte que les jeux d'entraînement et de test soient disjoints et que le test conserve la distribution naturelle des classes. Ce tirage a été répété `r length(covtype_subset)` fois avec des graines aléatoires différentes. Après chaque découpage, les variables topographiques ont été standardisées (centrées et réduites) : la moyenne et l'écart-type ont été estimés uniquement sur le jeu d'entraînement, puis appliqués à l'identique au jeu de test, afin d'éviter toute fuite d'information du test vers l'entraînement.
+Un sous-échantillonnage stratifié retient `r n.samples` observations par classe pour l'entraînement, soit `r round(100 * n.samples / min(table(covtype$Cover_Type)), 1)` % de l'effectif de la classe la plus rare. Dans chaque classe, le test prélève `r 100 * prop.test` % de l'effectif total parmi les observations restantes, sans chevauchement avec le train. L'opération est répétée `r length(covtype_subset)` fois. Les variables topographiques sont standardisées avec la moyenne et l'écart-type du seul train, puis ces paramètres sont appliqués au test afin d'éviter toute fuite d'information.
+
+[ADDED TEXT 2]
 
 ```{r}
 # Check rapide
@@ -1086,7 +1088,9 @@ ggplot(
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 ```
 
-Le chevauchement entre sous-échantillons varie selon la classe de `Cover_Type` (@tbl-overlap-resume). Les classes 4 et 5 présentent un recouvrement nettement plus élevé que les autres, avec en moyenne `r overlap_resume$moyenne[overlap_resume$Cover_Type == 4]` et `r overlap_resume$moyenne[overlap_resume$Cover_Type == 5]` observations partagées entre deux tirages respectivement (soit `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 4]` % et `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 5]` % des `r n.samples` observations retenues). Cela s'explique par le faible effectif total de ces classes dans le jeu de données, qui limite le nombre de combinaisons possibles lors du sous-échantillonnage aléatoire et augmente la probabilité de ré-échantillonner les mêmes observations d'un tirage à l'autre. Les autres classes, bien plus représentées dans le jeu de données complet, affichent un recouvrement nettement plus faible, confirmant que les vingt tirages y explorent des portions largement différentes des données disponibles. Ce recouvrement implique que l'écart-type entre sous-échantillons sous-estime la variabilité réelle pour ces classes.
+Le recouvrement est surtout élevé pour les classes 4 et 5 : `r overlap_resume$moyenne[overlap_resume$Cover_Type == 4]` et `r overlap_resume$moyenne[overlap_resume$Cover_Type == 5]` observations communes en moyenne (respectivement `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 4]` % et `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 5]` % des `r n.samples` observations du train). Leurs effectifs initiaux plus faibles favorisent la réutilisation des mêmes observations. Les vingt tirages ne sont donc pas indépendants ; les écarts-types décrivent seulement leur variabilité observée.
+
+[ADDED TEXT 2]
 
 ```{r}
 #| label: tbl-overlap-resume
@@ -1121,12 +1125,10 @@ predictors <- c(topographic_vars, wilderness_vars, soil_vars)
 stopifnot(length(predictors) == 54, !("row_id" %in% predictors))
 ```
 
-Les jeux d'entraînement sont équilibrés (même effectif par classe). Les jeux de test sont équilibrés conservent la distribution naturelle des classes pour les 20 sous-échantillons complets. Nous avons donc retenu : 
 
-- pour les classes prédites, les métriques suivantes : `r paste(class_metrics, collapse = ", ")`.^[ Pour les métriques macro (précision, rappel et F1-score), la mesure est calculée classe par classe puis moyennée sans pondération par la fréquence. L'accuracy et le Kappa restent des métriques globales.]
-- pour les probabilités prédites, `r paste(probability_metrics, collapse = ", ")`. 
+Les jeux d’entraînement sont équilibrés, tandis que les jeux de test conservent la distribution naturelle des classes. Les classes prédites sont évaluées par `r paste(class_metrics, collapse = ", ")` ; les probabilités par `r paste(probability_metrics, collapse = ", ")`. Les métriques macro pondèrent également les sept classes, contrairement à l’accuracy.
 
-Nous avons décidé de calculer toutes ces métriques pour avoir un évantail de métriques a choisir pour les analyses suivantes.
+[ADDED TEXT 2]
 
 ## Fonctions de modélisation et tests sur baseline
 
@@ -2429,18 +2431,14 @@ scores_4_modeles %>%
 ```
 
 ## Matrices de confusion : comparaison du rappel et de la précision {#sec-matrices-confusions-title}
+**Questions scientifiques.** Quelles classes sont bien reconnues et quelles confusions diminuent la fiabilité des prédictions ?
 
-**Questions scientifiques.** 
-* Pour la matrice de rappel : Quels types de couverture chaque algorithme reconnaît-il efficacement, vers quelles classes se concentrent ses erreurs, et ses prédictions sont-elles fiables pour chaque catégorie ? (i.e: de toutes les parcelles de classe 5, combien elle a prédits correctement?)
+**Traitement des données.** Deux matrices sont présentées pour chaque modèle : à gauche, la normalisation par classe réelle mesure le **rappel** (lignes de somme 1) ; à droite, la normalisation par classe prédite mesure la **précision** (colonnes de somme 1, lorsqu'elles contiennent des prédictions). Les moyennes ± écarts-types sont calculés séparément sur les vingt tests. Les précisions indéfinies en l'absence de prédictions sont exclues de la moyenne. LASSO et Ridge utilisent `lambda.min`.
 
-* Matrice de précision : Lorsqu'une observation est attribuée à un type de couverture forestière par le LASSO, dans quelle mesure cette prédiction est-elle fiable ? (i.e de toutes les parcelles prédites a la classe 5, combien sont des prédictions correctes ?)
+**Intérêt.** Les cellules hors diagonale identifient les erreurs entre catégories, invisibles dans une accuracy globale (voir Song et Wang, 2023).
 
-**Traitemetn de données.**
-Pour chaque algorithme, les **deux normalisations de la matrice de confusion sont présentées côte à côte** afin d'être interprétées ensemble. À gauche, la normalisation par classe réelle indique le rappel : chaque ligne somme à 1 et les cellules hors diagonale identifient les classes vers lesquelles les observations réelles sont confondues. À droite, la normalisation par classe prédite indique la précision : chaque colonne somme à 1 lorsqu'elle comporte des prédictions, et les cellules hors diagonale révèlent l'origine des faux positifs. La diagonale indique respectivement le rappel et la précision par classe.
+[ADDED TEXT 2]
 
-Les proportions sont calculées séparément pour chacun des 20 jeux de test, puis moyennées ; les cellules indiquent **moyenne ± écart-type**. Lorsqu'aucune observation n'est affectée à une classe prédite, la précision correspondante est indéfinie pour ce tirage et n'entre pas dans la moyenne. Les mêmes découpages train/test sont utilisés pour les quatre modèles ; LASSO et Ridge sont évalués à `lambda.min`.
-
-**Intérêt du graphique.** La matrice de confusion mobilisée par Song et Wang (2023, 2.3 et 3.3), cette représentation décompose la performance globale en erreurs spécifiques. La diagonale indique le *recall* de chaque type de couverture ; les cellules hors diagonale indiquent les classes avec lesquelles il est confondu. Elle permet donc d'évaluer si le modèle répond aux besoins d'inventaire pour chacune des sept catégories, et pas uniquement pour les plus fréquentes.
 
 ```{r}
 #| label: preparer-matrices-quatre-modeles
@@ -2507,28 +2505,11 @@ tracer_matrices_cote_a_cote <- function(algo_choisi) {
 
 ### LASSO
 
-**Résultats.** 
-La matrice de confussion mets (@fig-matrices-lasso, panneau gauche) en évidence des performances de classification hétérogènes selon les types decouverture forestière. 
+**Résultats.**- **Rappel :** les classes 7 et 4 dépassent 85 %, contre environ 52 % pour les classes 2 et 3 ; la classe 5 atteint 78 %. La classe 2 est confondue avec les classes 1 (23 %) et 5 (19 %) ; la confusion est réciproque entre les classes 3 et 6 (27 % et 22 %).
+- **Précision :** elle atteint 79 % pour la classe 2, 69 % pour la classe 3 et 68 % pour la classe 1, mais seulement 28 % pour la classe 4 et 10 % pour la classe 5 (33 % et 39 % pour les classes 6 et 7).
+- **Bilan :** le rappel élevé de la classe 5 s'accompagne de nombreux faux positifs, possiblement accentués par l'entraînement équilibré et le test déséquilibré.
 
-* Les classes 7 et 4 présentent les meilleurs prédictions, étant identifier plus  de 85% des fois.
-* Puis la classe 5 le suit ayant égaleemnt une prédiction élevé (78%). 
-* Cependant, les classes 2 et 3 sont els moins bien reconnus ayant une prédiction autour de 52%.
-
-Les erreurs de classification montrent une structure:
-
-* La classe 2 est fréquemment confondue avec les classes 1 (23%) et 5 (19%)
-* La classe 3 et 6 présentent une confusion réciproque: 27 % des observations de classe 3 sont attribuées à la classe 6, et 22 % des observations de classe 6 sont attribuées à la classe 3.
-
-En ce qui concerne la matrice de précision (@fig-matrices-lasso, panneau droit) permettent égaleemnt de nuancer les résultats de l'accuracy globale qui était assez basse ( 59,5 % ) et montre que cela est influencer par les classes 2 et 3 fortement mal classer. 
-
-La matrice de confusion normalisée (@fig-matrices-lasso, panneau droit) par classe prédite révèle des différences importantes dans la fiabilité des prédictions du LASSO selon les types de couverture forestière.
-
-* La classe 2 présente la meilleure précision (79 %), suivie de la classe 3 (69 %) et de la classe 1 (68 %). Les observations attribuées à ces classes sont donc majoritairement correctement identifiées.
-* À l'inverse, les classes 5 et 4 présentent les précisions les plus faibles, avec respectivement 10 % et 28 % de prédictions correctes.
-* Les classes 6 et 7 affichent également des précisions relativement faibles, de 33 % et 39 % respectivement.
-
-**Mise en relation.** 
-La classe 5 illustre le contraste entre un rappel élevé et une faible précision : le modèle retrouve une grande proportion des observations de cette classe, mais lui attribue également de nombreuses observations appartenant à d’autres classes. Ce contraste peut être lié au décalage entre l’entraînement équilibré et le test déséquilibré.
+[ADDED TEXT 2]
 
 
 ```{r}
@@ -2612,15 +2593,12 @@ tracer_matrices_cote_a_cote("XGBoost")
 **Limites.** Les résultats proviennent de 20 tests dont certaines observations se recouvrent. Les écarts-types représentent une variabilité descriptive entre tirages et non des estimations issues d'expériences indépendantes. Le déséquilibre naturel des classes dans le test affecte notamment l'interprétation de la précision.
 
 ## Courbes ROC et AUC par classe {#sec-courbes-roc-auc-title}
+**Question scientifique.** Les modèles distinguent-ils chaque classe forestière des six autres ?
 
-**Question scientifique.** Dans quelle mesure les quatre algorithmes (LASSO, Ridge, Random Forest et XGBoost) parviennent-ils à distinguer chacune des sept classes de couverture forestière des six autres à partir des probabilités prédites ? Leurs capacités de discrimination, mesurées par les courbes ROC et les AUC, diffèrent-elles selon les classes et les modèles ?
+**Méthode.** Les courbes ROC *one-vs-rest* comparent sensibilité et taux de faux positifs selon le seuil de probabilité ; l'AUC mesure la discrimination, non la calibration. Pour chacun des quatre modèles, les probabilités sont analysées séparément sur vingt tests (avec `lambda.min` pour LASSO et Ridge). Les courbes sont interpolées sur une grille commune ; les AUC sont résumées par classe en moyenne ± écart-type, sans fusionner les tests (cf. Robles-Guerrero et al., 2019).
 
-**Intérêt du graphique.** 
+[ADDED TEXT 2]
 
-* Robles-Guerrero et al. (2019, tableau 3, p. 71) évaluent leurs modèles LASSO *one-vs-all* par l'aire sous la courbe ROC (AUC). Nous utilisons ici des courbes ROC *one-vs-rest* pour chaque type de couverture. Une courbe proche du coin supérieur gauche indique une meilleure séparation ; la diagonale correspond à une discrimination sans information (AUC 0,5). La ROC mesure la **discrimination**, pas la calibration des probabilités : elle ne suffit donc pas à garantir que la probabilité annoncée est fiable.
-* Les ROC *one-vs-rest* évaluent la discrimination d'une classe contre les six autres, en faisant varier le seuil de probabilité. L'AUC est calculée sur chaque répétition et chaque classe avant la synthèse. Une AUC proche de 0,5 indique une discrimination proche du hasard ; elle ne mesure pas la calibration des probabilités.
-
-**Traitement des données.** Les probabilités des sept classes sont extraites du LASSO `lambda.min` sur chaque test. Pour chaque classe, le statut réel est binarisé en « classe considérée » contre « autres classes », puis une courbe ROC est obtenue sur l'ensemble des seuils. Les 20 courbes sont interpolées sur la même grille de faux positifs et leur moyenne est représentée. L'AUC est calculée **par test et par classe** avant d'en donner la moyenne et l'écart-type ; elle n'est pas calculée sur des prédictions fusionnées entre répétitions.
 
 ```{r}
 #| label: preparer-roc-quatre-modeles
@@ -2731,21 +2709,15 @@ tracer_roc <- function(algo_choisi) {
 }
 ```
 
-La @fig-roc-4-modeles-grille nous réveles d'informations:
+La @fig-roc-4-modeles-grille nous réveles d'informations:- **LASSO :** les classes 4 (AUC 0,996) et 6 (0,985) sont bien discriminées ; les classes 1 (0,831) et 2 (0,796) restent les plus difficiles.
+- **Ridge :** les AUC sont inférieures à celles du LASSO pour les sept classes, notamment les classes 1 (0,780) et 2 (0,740).
+- **Random Forest :** il obtient les meilleures AUC globales (0,999 pour la classe 4) ; même les classes 1 et 2 atteignent 0,882 et 0,860. Les écarts-types ne dépassent pas 0,003.
+- **XGBoost :** proche du Random Forest, mais légèrement inférieur, notamment pour la classe 2 (0,831 contre 0,860) et la classe 5 (0,969 contre 0,984).
 
-* **LASSO.** Le modèle LASSO présente une bonne capacité de discrimination pour les classes 3, 4, 5, 6 et 7, avec des AUC supérieures à 0,9. Les classes 4 et 6 se distinguent particulièrement, avec des AUC respectives de 0,996 et 0,985. En revanche, les classes 1 et 2 présentent des performances plus faibles (AUC de 0,831 et 0,796). Ces valeurs demeurent néanmoins nettement supérieures à 0,5, ce qui indique une capacité de discrimination supérieure au hasard.
-* **Ridge.** Le modèle Ridge présente des performances globalement inférieures à celles du LASSO. Les classes 3, 4, 6 et 7 conservent des AUC supérieures à 0,9, tandis que celle de la classe 5 diminue à 0,870, contre 0,927 pour le LASSO. Les classes 1 et 2 affichent également des résultats plus faibles, avec des AUC respectives de 0,780 et 0,740. Le Ridge conserve donc une capacité de discrimination satisfaisante, mais reste moins performant que le LASSO pour chacune des sept classes.
-* **Random Forest.** Le Random Forest présente les meilleures performances de discrimination parmi les quatre algorithmes. Les classes 3, 4, 5, 6 et 7 atteignent des AUC supérieures à 0,98, la classe 4 obtenant une AUC de 0,999. Les classes 1 et 2, bien que relativement plus difficiles à distinguer, atteignent respectivement 0,882 et 0,860. Le modèle présente également des écarts-types très faibles entre les 20 répétitions (inférieurs ou égaux à 0,003), ce qui indique une grande stabilité des AUC observées.
-* **XGBoost.** Le modèle XGBoost présente des performances proches de celles du Random Forest, notamment pour les classes 3, 4, 6 et 7, dont les AUC sont supérieures ou égales à 0,98. Toutefois, ses résultats sont légèrement inférieurs pour plusieurs classes, particulièrement la classe 2 (0,831 contre 0,860 pour le Random Forest) et la classe 5 (0,969 contre 0,984). Les écarts-types demeurent très faibles, même si la classe 2 présente une variabilité légèrement plus élevée (0,004).
+**Interprétation.** Toutes les AUC dépassent 0,5 ; les classes 1 et 2 demeurent les moins bien discriminées. Avec seulement 2 000 observations d'entraînement par classe, les classes majoritaires 1 et 2 sont proportionnellement moins représentées (0,94 % et 0,71 % de leurs effectifs) que la classe 4 (72,9 %). Cette différence pourrait limiter la diversité des situations écologiques apprises pour les classes majoritaires, sans démontrer de causalité.
 
-**Interprétation globale.**
-Les quatre algorithmes présentent une capacité de discrimination supérieure au hasard pour l'ensemble des classes forestières. Une tendance commune apparaît : les classes 3, 4, 6 et 7 sont particulièrement bien discriminées, tandis que les classes 1 et 2 restent les plus difficiles à distinguer.
+[ADDED TEXT 2]
 
-Ces différences pourraient notamment s'expliquer par le déséquilibre des effectifs entre les classes du jeu de données initial. En effet, bien que l'entraînement repose sur 2 000 observations par classe, cet effectif ne représente que 0,94 % des observations disponibles pour la classe 1 et 0,71 % pour la classe 2. À l'inverse, les classes minoritaires sont proportionnellement beaucoup plus représentées dans les échantillons d'entraînement. C'est notamment le cas de la classe 4, la moins représentée dans le jeu de données initial, pour laquelle les 2 000 observations correspondent à environ 72,9 % de son effectif total.
-
-Par ailleurs, les jeux de test conservent une distribution proche de celle du jeu initial, avec un nombre nettement plus important d'observations appartenant aux classes 1 et 2. Il est donc possible que l'échantillonnage équilibré utilisé pour l'entraînement ne permette pas de représenter toute l'hétérogénéité environnementale de ces classes majoritaires, contrairement aux classes minoritaires pour lesquelles une proportion plus importante des observations disponibles est mobilisée. Cette hypothèse pourrait contribuer à expliquer les différences de discrimination observées, sans toutefois permettre d'établir un lien de causalité direct.
-
-Enfin, le Random Forest présente globalement les meilleures performances de discrimination, avec les AUC les plus élevées ou équivalentes pour l'ensemble des classes forestières.
 
 ```{r}
 #| label: fig-roc-4-modeles-grille
@@ -2836,7 +2808,10 @@ ggplot(per_class_4_resume, aes(x = class, y = moyenne, fill = metric)) +
 
 [ADDED TEXT]
 
-Le modèle retenu doit être justifié en privilégiant explicitement une métrique principale (par exemple le F1 macro si les sept classes comptent autant), puis en vérifiant les autres métriques, la stabilité (@sec-stabilite-performances-title), les confusions (@sec-matrices-confusions-title) et les ROC (@sec-courbes-roc-auc-title). Il n'existe pas de vainqueur universel sans choix préalable du critère. Les performances du modèle retenu sont descriptives et dépendent du protocole d'échantillonnage.
+Le modèle retenu doit être justifiéLe classement dépend du critère choisi : ici, le F1-score macro privilégie une contribution égale des sept classes. Le choix du Random Forest reste lié au protocole d'échantillonnage, aux paramètres testés et aux résultats de stabilité, de confusion et d'AUC (@sec-stabilite-performances-title ; @sec-matrices-confusions-title ; @sec-courbes-roc-auc-title).
+
+[ADDED TEXT 2]
+
 
 ```{r}
 #| label: fig-comparaison-moyennes-quatre-modeles
@@ -2879,9 +2854,10 @@ ggplot(resume_global_4, aes(metric, moyenne, fill = algo)) +
 
 [ADDED TEXT]
 
-Les 20 répétitions partagent certaines observations : leur dispersion est descriptive et les scores ne doivent pas être traités comme 20 observations indépendantes pour construire un test naïf. Les jeux d'entraînement sont équilibrés entre classes, contrairement aux jeux de test, ce qui peut affecter la précision par classe et la calibration des probabilités.
+Les 20 répétitions partagent certaines observationsLes vingt répétitions sont partiellement chevauchantes : leur dispersion est descriptive et ne justifie pas un test fondé sur l'indépendance des tirages. Le train équilibré et le test naturellement déséquilibré peuvent influencer la précision et la calibration. Enfin, LASSO et Ridge sélectionnent `lambda.min` par validation croisée, contrairement aux configurations fixes de Random Forest et XGBoost ; le classement concerne donc ces **configurations**, non les performances optimales de chaque algorithme.
 
-La sélection de `lambda.min` est effectuée par validation croisée sur les données d'entraînement pour LASSO et Ridge, alors que Random Forest et XGBoost utilisent des configurations fixes sans recherche systématique. La comparaison porte donc sur les **procédures étudiées**, et non sur les meilleurs hyperparamètres possibles de chaque famille. 
+[ADDED TEXT 2]
+
 
 # Conclusion Écologique
 
@@ -2898,30 +2874,25 @@ La sélection de `lambda.min` est effectuée par validation croisée sur les don
 ### LASSO
 
 ##### Modèle lambda.min
+Sur le test baseline, LASSO (`lambda.min`) obtient une accuracy de **`r round(100 * baseline_lambda_min_metrics$accuracy, 2)` %**, une précision macro de **`r round(100 * baseline_lambda_min_metrics$precision, 2)` %**, un rappel macro de **`r round(100 * baseline_lambda_min_metrics$recall, 2)` %** et un F1-score macro de **`r round(100 * baseline_lambda_min_metrics$f_meas, 2)` %**. La log-loss vaut **`r round(baseline_lambda_min_metrics$mn_log_loss, 3)`**, l'AUC multiclasses **`r round(baseline_lambda_min_metrics$roc_auc, 3)`** et le Kappa **`r round(baseline_lambda_min_metrics$kap, 3)`** (`r kappa_label(baseline_lambda_min_metrics$kap)`). La log-loss doit être interprétée en tenant compte du déséquilibre du test ; l'entropie de sa distribution (`r round(-sum(prop.table(table(covtype_subset_100_test$Cover_Type)) * log(prop.table(table(covtype_subset_100_test$Cover_Type)))), 3)`) fournit une référence plus pertinente que `log(7)`.
 
-Le modèle LASSO avec **lambda.min** obtient une accuracy de **`r round(100 * baseline_lambda_min_metrics$accuracy, 2)` %**, ce qui signifie que cette proportion des observations du jeu de test a été correctement classée selon le type de couverture forestière.
+[ADDED TEXT 2]
 
-La **précision macro-moyennée** est de **`r round(100 * baseline_lambda_min_metrics$precision, 2)` %** : parmi les observations prédites comme appartenant à une classe, cette proportion est en moyenne correctement classée. Le **rappel macro-moyenné** atteint **`r round(100 * baseline_lambda_min_metrics$recall, 2)` %**, ce qui correspond à la proportion moyenne des observations de chaque classe réelle correctement identifiées. Le **F1-score macro-moyenné** de **`r round(100 * baseline_lambda_min_metrics$f_meas, 2)` %** synthétise ces deux mesures.
-
-La **log-loss** multinomiale (**`r round(baseline_lambda_min_metrics$mn_log_loss, 3)`**) ne peut plus être comparée à `log(7)` = `r round(log(7), 3)` : le test a désormais la distribution naturelle des classes, alors que le modèle est entraîné avec des priors uniformes. Une référence plus pertinente est l'entropie de la distribution des classes du test (`r round(-sum(prop.table(table(covtype_subset_100_test$Cover_Type)) * log(prop.table(table(covtype_subset_100_test$Cover_Type)))), 3)`), qui est la log-loss d'un modèle prédisant les fréquences naturelles ; elle est à interpréter avec prudence.
-
-L'**AUC-ROC multiclasses** de **`r round(baseline_lambda_min_metrics$roc_auc, 3)`** renseigne sur la capacité de discrimination entre les différents types de couverture forestière.
-
-Le **Kappa de Cohen** (**`r round(baseline_lambda_min_metrics$kap, 3)`**) correspond, selon la classification de Landis et Koch (1977), à `r kappa_label(baseline_lambda_min_metrics$kap)`.
 
 ### Ridge
 
 ##### Résultats du Ridge baseline
+Le Ridge baseline (`alpha = 0`, `lambda.min` = `r signif(ridge_100_fit$params$lambda.min, 3)`) atteint une accuracy de **`r round(100 * ridge_baseline_min_metrics$accuracy, 2)` %**, une précision macro de **`r round(100 * ridge_baseline_min_metrics$precision, 2)` %**, un rappel macro de **`r round(100 * ridge_baseline_min_metrics$recall, 2)` %** et un F1-score macro de **`r round(100 * ridge_baseline_min_metrics$f_meas, 2)` %**. Le Kappa est de **`r round(ridge_baseline_min_metrics$kap, 3)`**, la log-loss de **`r round(ridge_baseline_min_metrics$mn_log_loss, 3)`** et l'AUC de **`r round(ridge_baseline_min_metrics$roc_auc, 3)`**. À la différence du LASSO, Ridge ne sélectionne pas de variables.
 
-Le Ridge (`alpha` = 0, `lambda.min` = `r signif(ridge_100_fit$params$lambda.min, 3)`) entraîné sur 100 observations par classe obtient une accuracy de **`r round(100 * ridge_baseline_min_metrics$accuracy, 2)` %**, une précision macro-moyennée de **`r round(100 * ridge_baseline_min_metrics$precision, 2)` %**, un rappel macro-moyenné de **`r round(100 * ridge_baseline_min_metrics$recall, 2)` %** et un F1-score macro-moyenné de **`r round(100 * ridge_baseline_min_metrics$f_meas, 2)` %**. Le Kappa de Cohen (**`r round(ridge_baseline_min_metrics$kap, 3)`**) correspond à `r kappa_label(ridge_baseline_min_metrics$kap)`, la log-loss vaut **`r round(ridge_baseline_min_metrics$mn_log_loss, 3)`** et l'AUC-ROC multiclasses **`r round(ridge_baseline_min_metrics$roc_auc, 3)`**. Comme pour le LASSO, la log-loss est à interpréter avec prudence (entraînement équilibré, test à distribution naturelle). Contrairement au LASSO, le Ridge ne sélectionne aucune variable : il rétrécit tous les coefficients sans jamais les annuler.
+[ADDED TEXT 2]
+
 
 ### Random Forest
 
 ##### Résultats du Random Forest baseline
+Avec 500 arbres (`mtry` = `r rf_100_fit$params$mtry` ; `min_n` = `r rf_100_fit$params$min_n`), le Random Forest baseline obtient une accuracy de **`r round(100 * rf_test_metrics$accuracy, 2)` %**, une précision macro de **`r round(100 * rf_test_metrics$precision, 2)` %**, un rappel macro de **`r round(100 * rf_test_metrics$recall, 2)` %** et un F1-score macro de **`r round(100 * rf_test_metrics$f_meas, 2)` %**. Son Kappa atteint **`r round(rf_test_metrics$kap, 3)`**, sa log-loss **`r round(rf_test_metrics$mn_log_loss, 3)`** et son AUC multiclasses **`r round(rf_test_metrics$roc_auc, 3)`**. Comme pour les autres modèles, la log-loss demande de considérer le décalage entre les distributions du train et du test.
 
-Avec les hyperparamètres par défaut (`mtry` = `r rf_100_fit$params$mtry`, `min_n` = `r rf_100_fit$params$min_n`, 500 arbres), le Random Forest entraîné sur 100 observations par classe obtient une accuracy de **`r round(100 * rf_test_metrics$accuracy, 2)` %**, une précision macro-moyennée de **`r round(100 * rf_test_metrics$precision, 2)` %**, un rappel macro-moyenné de **`r round(100 * rf_test_metrics$recall, 2)` %** et un F1-score macro-moyenné de **`r round(100 * rf_test_metrics$f_meas, 2)` %**. Le Kappa de Cohen (**`r round(rf_test_metrics$kap, 3)`**) correspond à `r kappa_label(rf_test_metrics$kap)`, la log-loss vaut **`r round(rf_test_metrics$mn_log_loss, 3)`** et l'AUC-ROC multiclasses **`r round(rf_test_metrics$roc_auc, 3)`**. Comme pour le LASSO, la log-loss est à interpréter avec prudence (entraînement équilibré, test à distribution naturelle).
-
-
+[ADDED TEXT 2]
 
 
 # Références méthodologiques
