@@ -1,4 +1,4 @@
----
+ ---
 title: "Analyse du jeu de données Covertype"
 author:
   - name: "Anaël Lenquette"
@@ -1271,14 +1271,12 @@ data.frame(
 n_test_100 <- nrow(covtype_subset_100_test)
 ```
 
-### Création des fonctions et test sur bseline 
 Pour chaque modèle étudié, une fonction dédiée a été créée afin d'assurer la reproductibilité et la répétabilité de notre étude. Ainsi chaque fonction crée  inclue une vérification des ajustements successifs donnent bien le même modèle (même hash, même nombre de hilos, mêmes hyperparamètres, mêmes prédictions). Chacune de ces fonctions a ensuite été testée sur le jeu de données baseline (@sec-baseline-creation).
 
-#### LASSO
+## LASSO
 Le modèle Lasso permet de réaliser une sélection automatique des variables tout en régularisant les coefficients afin d'éviter le surapprentissage. Celui-ci a été ajusté avec `glmnet` (`alpha = 1`) employants `cv.glmnet`. 
 
-##### Fonctions du modèle
-
+### Fonctions du modèle
 ```{r}
 # ---------- Ajustement du LASSO multinomial ----------
 fit_lasso <- function(train_data,
@@ -1426,7 +1424,9 @@ n_selected_vars <- function(cv_model, lambda) {
 }
 ```
 
-##### Test baseline 
+::: {.callout-note collapse="true" title="Exécution des fonctions et prédictions : baseline et 20 sous-échantillons"}
+
+#### Test baseline (modèle et prédictions)
 Test validé !
 ```{r}
 outdir <- "results.objects"
@@ -1451,12 +1451,109 @@ baseline_lambda_1se_metrics <- dplyr::filter(baseline_metrics, lambda == "lambda
 baseline_metrics
 ```
 
-### Ridge
+#### Exécution sur les 20 sous-échantillons {#sec-20-subset-excution}
+```{r}
+stop_cluster <- function(cl = NULL) {
+  if (!is.null(cl)) {
+    try(parallel::stopCluster(cl), silent = TRUE)
+  }
+  foreach::registerDoSEQ()  
+  invisible(NULL)
+}
 
+outdir       <- "results.objects"
+n.test.run   <- length(covtype_subset)
+covtype_lasso_batch <- vector("list", n.test.run)
+use_parallel <- TRUE
+cl <- NULL
+
+if (use_parallel) {
+  cl <- parallel::makeCluster(max(1, parallel::detectCores() - 2))
+  doParallel::registerDoParallel(cl)
+}
+
+tryCatch({
+  for (i in seq_len(n.test.run)) {
+    covtype_lasso_batch[[i]] <- fit_lasso_cached(
+      path              = file.path(outdir, sprintf("lasso_fit_%02d.rds", i)),
+      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
+      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
+      chosen_predictors = predictors,
+      seed              = 9 + i,
+      parallel          = TRUE,
+      notify_label      = paste("LASSO subset", i)
+    )
+  }
+},
+error     = function(e) message("Error dans subset: ", conditionMessage(e)),
+interrupt = function(e) message("Interrompu par user"),
+finally   = stop_cluster(cl)    # tj exectuer peu importe le stop
+)
+
+```
+
+#### Calcul des prédictions et des métriques
+```{r}
+#| label: calcul-predictions-lasso
+
+# 1. Vérification : les identifiants enregistrés dans chaque ajustement
+#    sont bien ceux du sous-échantillon i
+for (i in seq_along(covtype_lasso_batch)) {
+  fit <- covtype_lasso_batch[[i]]
+  stopifnot(
+    identical(fit$train_ids, covtype_subset[[i]]$train$row_id),
+    identical(fit$test_ids,  covtype_subset[[i]]$test$row_id)
+  )
+}
+
+# 2. Métriques globales : une ligne par sous-échantillon et par lambda
+lasso_metrics <- list()
+for (i in seq_along(covtype_lasso_batch)) {
+  res <- evaluate_lasso_fit(
+    fit         = covtype_lasso_batch[[i]],
+    truth_check = covtype_subset[[i]]$test$Cover_Type,  # test du MÊME sous-échantillon i
+    label       = paste0("subset_", i)
+  )
+  res$subset <- i
+  lasso_metrics[[i]] <- res
+}
+lasso_metrics <- dplyr::bind_rows(lasso_metrics)
+
+# 3. Mêmes métriques en format long (pour les graphiques avec facet_wrap)
+lasso_long <- tidyr::pivot_longer(
+  lasso_metrics,
+  cols      = -c(subset, model, lambda),
+  names_to  = "metric",
+  values_to = "value"
+)
+
+# 4. Prédictions : une ligne par observation du test (pour la matrice de confusion)
+pred_all <- list()
+for (i in seq_along(covtype_lasso_batch)) {
+  fit <- covtype_lasso_batch[[i]]
+  pred_all[[i]] <- data.frame(
+    subset   = i,
+    observed = fit$true_classes,
+    pred_min = fit$predictions[["lambda.min"]]$class
+  )
+}
+pred_all <- dplyr::bind_rows(pred_all)
+
+# 5. Résumé : temps d'entraînement et nombre de variables sélectionnées
+lasso_summary_time <- data.frame(
+  subset     = seq_along(covtype_lasso_batch),
+  seconds    = sapply(covtype_lasso_batch, function(x) x$training_time)#,
+  #n_vars_min = sapply(covtype_lasso_batch, function(x) n_selected_vars(x$model, "lambda.min"))#,
+  #n_vars_1se = sapply(covtype_lasso_batch, function(x) n_selected_vars(x$model, "lambda.1se"))
+)
+```
+
+:::
+
+## Ridge
 Le Ridge est ajusté avec `glmnet` (`alpha = 0`), exactement comme le LASSO (même `cv.glmnet`, mêmes folds grâce à la même graine, mêmes jeux train/test). Seule la pénalité change (L2 au lieu de L1) : le Ridge rétrécit tous les coefficients sans jamais les annuler, il ne réalise donc **aucune sélection de variables**.
 
-#### Fonctions du modèle
-
+### Fonctions du modèle
 ```{r}
 # Empreinte de TOUT ce qui définit le modèle : données, prédicteurs, seed,
 # alpha et nombre de workers (hilos)
@@ -1618,6 +1715,8 @@ ridge_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
 }
 ```
 
+::: {.callout-note collapse="true" title="Exécution des fonctions et prédictions : baseline et 20 sous-échantillons"}
+
 #### Test baseline (modèle et prédictions)
 Test validé !
 ```{r}
@@ -1664,16 +1763,105 @@ stopifnot(
 )
 ```
 
-### Random Forest
+#### Exécution sur les 20 sous-échantillons
+```{r}
+covtype_ridge_batch <- vector("list", n.test.run)
+cl <- NULL
 
+if (use_parallel) {
+  cl <- parallel::makeCluster(max(1, parallel::detectCores() - 2))
+  doParallel::registerDoParallel(cl)
+}
+
+tryCatch({
+  for (i in seq_len(n.test.run)) {
+    covtype_ridge_batch[[i]] <- fit_ridge_cached(
+      path              = file.path(outdir, sprintf("ridge_fit_%02d.rds", i)),
+      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
+      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
+      chosen_predictors = predictors,
+      seed              = 9 + i,
+      parallel          = use_parallel,
+      notify_label      = paste("Ridge subset", i)
+    )
+  }
+},
+error     = function(e) message("Error dans subset: ", conditionMessage(e)),
+interrupt = function(e) message("Interrompu par user"),
+finally   = stop_cluster(cl)
+)
+```
+
+#### Calcul des prédictions et des métriques
+```{r}
+#| label: calcul-predictions-ridge
+
+# 1. Vérification : identifiants du sous-échantillon i + même test que le LASSO
+for (i in seq_along(covtype_ridge_batch)) {
+  fit <- covtype_ridge_batch[[i]]
+  stopifnot(
+    identical(fit$train_ids, covtype_subset[[i]]$train$row_id),
+    identical(fit$test_ids,  covtype_subset[[i]]$test$row_id),
+    identical(fit$test_ids,  covtype_lasso_batch[[i]]$test_ids)   # même test que le LASSO
+  )
+}
+
+# 2. Métriques globales : une ligne par sous-échantillon et par lambda
+ridge_metrics <- list()
+for (i in seq_along(covtype_ridge_batch)) {
+  res <- evaluate_ridge_fit(
+    fit         = covtype_ridge_batch[[i]],
+    truth_check = covtype_subset[[i]]$test$Cover_Type,   # test du MÊME sous-échantillon i
+    label       = paste0("subset_", i)
+  )
+  res$subset <- i
+  ridge_metrics[[i]] <- res
+}
+ridge_metrics <- dplyr::bind_rows(ridge_metrics)
+
+# 3. Format long (pour les graphiques avec facet_wrap)
+ridge_long <- tidyr::pivot_longer(
+  ridge_metrics,
+  cols      = -c(subset, model, lambda),
+  names_to  = "metric",
+  values_to = "value"
+)
+ridge_min <- dplyr::filter(ridge_long, lambda == "lambda.min")
+
+# 4. Prédictions : une ligne par observation du test
+pred_all_ridge <- list()
+for (i in seq_along(covtype_ridge_batch)) {
+  fit <- covtype_ridge_batch[[i]]
+  pred_all_ridge[[i]] <- data.frame(
+    subset   = i,
+    observed = fit$true_classes,
+    pred_min = fit$predictions[["lambda.min"]]$class
+  )
+}
+pred_all_ridge <- dplyr::bind_rows(pred_all_ridge)
+
+# 5. Résumé : temps, hilos et lambdas choisis
+ridge_summary <- data.frame(
+  subset     = seq_along(covtype_ridge_batch),
+  train_sec  = sapply(covtype_ridge_batch, function(x) x$training_time),
+  pred_sec   = sapply(covtype_ridge_batch, function(x) x$prediction_time),
+  threads    = sapply(covtype_ridge_batch, function(x) x$threads),
+  lambda_min = sapply(covtype_ridge_batch, function(x) x$params$lambda.min),
+  lambda_1se = sapply(covtype_ridge_batch, function(x) x$params$lambda.1se)
+)
+#ridge_summary
+```
+
+:::
+
+## Random Forest
 Le modèle de Random Forest permet de construire et d'agréger un grand nombre d'arbres de décision indépendants entraînés sur des sous-échantillons aléatoires des données (bagging). En combinant leurs prédictions (moyenne), ce modèle réduit fortement la variance et limite le risque de surapprentissage par rapport à un arbre unique.
 
 Celui-ci est ajusté sans optimisation des hyperparamètres (ni validation croisée, ni recherche sur une grille de paramètres). Les valeurs par défaut de ranger sont conservées pour mtry (racine carrée du nombre de prédicteurs, soit 7) et min.node.size (10 en mode classification probabiliste), tandis que le nombre d'arbres est fixé à 500.
 
 Ce choix méthodologique repose sur le fait que, selon la littérature scientifique, le Random Forest peut obtenir des performances prédictives satisfaisantes sans optimisation systématique des hyperparamètres (@probst2019rfhyperparameters). Dans notre étude, l'utilisation des paramètres par défaut permet ainsi de limiter le coût computationnel tout en évaluant les performances du modèle sur les 20 subset.
 
-#### Fonctions du modèle
-
+### Fonctions du modèle
 ```{r}
 # Empreinte de TOUT ce qui définit le modèle : données, prédicteurs, seed,
 # nb d'arbres et nb de hilos
@@ -1812,6 +2000,8 @@ rf_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
 }
 ```
 
+::: {.callout-note collapse="true" title="Exécution des fonctions et prédictions : baseline et 20 sous-échantillons"}
+
 #### Test baseline (modèle et prédictions)
 Test validé !
 ```{r}
@@ -1857,7 +2047,90 @@ stopifnot(
 )
 ```
 
-### XGBoost
+#### Exécution sur les 20 sous-échantillons
+```{r}
+n.test.run <- length(covtype_subset)
+covtype_rf_batch <- vector("list", n.test.run)
+
+# ranger parallélise déjà en interne (num.threads) : pas de cluster doParallel ici
+tryCatch({
+  for (i in seq_len(n.test.run)) {
+    covtype_rf_batch[[i]] <- fit_rf_cached(
+      path              = file.path(outdir, sprintf("rf_defaut_fit_%02d.rds", i)),
+      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
+      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
+      chosen_predictors = predictors,
+      seed              = 9 + i,
+      notify_label      = paste("RF subset", i)
+    )
+  }
+},
+error     = function(e) message("Error dans subset: ", conditionMessage(e)),
+interrupt = function(e) message("Interrompu par user")
+)
+```
+
+#### Calcul des prédictions et des métriques
+```{r}
+#| label: calcul-predictions-rf
+
+# 1. Vérification : les identifiants enregistrés sont bien ceux du sous-échantillon i
+for (i in seq_along(covtype_rf_batch)) {
+  fit <- covtype_rf_batch[[i]]
+  stopifnot(
+    identical(fit$train_ids, covtype_subset[[i]]$train$row_id),
+    identical(fit$test_ids,  covtype_subset[[i]]$test$row_id),
+    identical(fit$test_ids,  covtype_lasso_batch[[i]]$test_ids),   # même test que le LASSO
+    identical(fit$test_ids,  covtype_ridge_batch[[i]]$test_ids)    # même test que le Ridge
+  )
+}
+
+# 2. Métriques globales : une ligne par sous-échantillon
+rf_metrics_batch <- list()
+for (i in seq_along(covtype_rf_batch)) {
+  res <- evaluate_rf_fit(
+    fit         = covtype_rf_batch[[i]],
+    truth_check = covtype_subset[[i]]$test$Cover_Type,   # test du MÊME sous-échantillon i
+    label       = paste0("subset_", i)
+  )
+  res$subset <- i
+  rf_metrics_batch[[i]] <- res
+}
+rf_metrics_batch <- dplyr::bind_rows(rf_metrics_batch)
+
+# 3. Format long (pour les graphiques avec facet_wrap)
+rf_long <- tidyr::pivot_longer(
+  rf_metrics_batch,
+  cols      = -c(subset, model),
+  names_to  = "metric",
+  values_to = "value"
+)
+
+# 4. Prédictions : une ligne par observation du test
+pred_all_rf <- list()
+for (i in seq_along(covtype_rf_batch)) {
+  fit <- covtype_rf_batch[[i]]
+  pred_all_rf[[i]] <- data.frame(
+    subset   = i,
+    observed = fit$true_classes,
+    pred     = fit$predictions$class
+  )
+}
+pred_all_rf <- dplyr::bind_rows(pred_all_rf)
+
+# 5. Résumé : temps et hyperparamètres utilisés
+rf_summary <- data.frame(
+  subset          = seq_along(covtype_rf_batch),
+  train_sec       = sapply(covtype_rf_batch, function(x) x$training_time),
+  pred_sec        = sapply(covtype_rf_batch, function(x) x$prediction_time),
+  mtry            = sapply(covtype_rf_batch, function(x) x$params$mtry),
+  min_n           = sapply(covtype_rf_batch, function(x) x$params$min_n)
+)
+```
+
+:::
+
+## XGBoost
 Le modèle XGBoost (Extreme Gradient Boosting) est un algorithme d'apprentissage automatique qui combine des arbres de décision de façon séquentielle, où chaque nouvel arbre corrige les erreurs commises précédemment. Cette approche de *gradient boosting* intègre une régularisation qui limite le surapprentissage.
 
 Celui-ci est ajusté sans optimisation systématique des hyperparamètres (ni validation croisée, ni recherche sur une grille de paramètres), afin de conserver une procédure comparable à celle du Random Forest et de limiter le coût computationnel. 
@@ -1865,8 +2138,7 @@ Celui-ci est ajusté sans optimisation systématique des hyperparamètres (ni va
 Les valeurs des hyperparamètres on était fixés selon les régalges de référence utilisé dans l'implémentation de `parsnip`et `xgboost`. 
 
 
-#### Fonctions du modèle
-
+### Fonctions du modèle
 ```{r}
 # ---------- XGBoost (sans tuning) ----------
 # Hyperparamètres = valeurs par défaut de xgboost, écrites explicitement.
@@ -1992,6 +2264,8 @@ evaluate_xgb_fit <- function(fit, truth_check, label = "XGBoost") {
 xgb_same_model <- rf_same_model
 ```
 
+::: {.callout-note collapse="true" title="Exécution des fonctions et prédictions : baseline et 20 sous-échantillons"}
+
 #### Test baseline (modèle et prédictions)
 Test validé! 
 ```{r}
@@ -2033,291 +2307,7 @@ stopifnot(
 )
 ```
 
-## Exécution des 20 sous-échantillons {#sec-20-subset-excution}
-
-### LASSO
-
-#### Exécution du modèle
-
-```{r}
-stop_cluster <- function(cl = NULL) {
-  if (!is.null(cl)) {
-    try(parallel::stopCluster(cl), silent = TRUE)
-  }
-  foreach::registerDoSEQ()  
-  invisible(NULL)
-}
-
-outdir       <- "results.objects"
-n.test.run   <- length(covtype_subset)
-covtype_lasso_batch <- vector("list", n.test.run)
-use_parallel <- TRUE
-cl <- NULL
-
-if (use_parallel) {
-  cl <- parallel::makeCluster(max(1, parallel::detectCores() - 2))
-  doParallel::registerDoParallel(cl)
-}
-
-tryCatch({
-  for (i in seq_len(n.test.run)) {
-    covtype_lasso_batch[[i]] <- fit_lasso_cached(
-      path              = file.path(outdir, sprintf("lasso_fit_%02d.rds", i)),
-      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
-      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
-      chosen_predictors = predictors,
-      seed              = 9 + i,
-      parallel          = TRUE,
-      notify_label      = paste("LASSO subset", i)
-    )
-  }
-},
-error     = function(e) message("Error dans subset: ", conditionMessage(e)),
-interrupt = function(e) message("Interrompu par user"),
-finally   = stop_cluster(cl)    # tj exectuer peu importe le stop
-)
-
-```
-
-#### Calcul des prédictions et métriques
-
-```{r}
-#| label: calcul-predictions-lasso
-
-# 1. Vérification : les identifiants enregistrés dans chaque ajustement
-#    sont bien ceux du sous-échantillon i
-for (i in seq_along(covtype_lasso_batch)) {
-  fit <- covtype_lasso_batch[[i]]
-  stopifnot(
-    identical(fit$train_ids, covtype_subset[[i]]$train$row_id),
-    identical(fit$test_ids,  covtype_subset[[i]]$test$row_id)
-  )
-}
-
-# 2. Métriques globales : une ligne par sous-échantillon et par lambda
-lasso_metrics <- list()
-for (i in seq_along(covtype_lasso_batch)) {
-  res <- evaluate_lasso_fit(
-    fit         = covtype_lasso_batch[[i]],
-    truth_check = covtype_subset[[i]]$test$Cover_Type,  # test du MÊME sous-échantillon i
-    label       = paste0("subset_", i)
-  )
-  res$subset <- i
-  lasso_metrics[[i]] <- res
-}
-lasso_metrics <- dplyr::bind_rows(lasso_metrics)
-
-# 3. Mêmes métriques en format long (pour les graphiques avec facet_wrap)
-lasso_long <- tidyr::pivot_longer(
-  lasso_metrics,
-  cols      = -c(subset, model, lambda),
-  names_to  = "metric",
-  values_to = "value"
-)
-
-# 4. Prédictions : une ligne par observation du test (pour la matrice de confusion)
-pred_all <- list()
-for (i in seq_along(covtype_lasso_batch)) {
-  fit <- covtype_lasso_batch[[i]]
-  pred_all[[i]] <- data.frame(
-    subset   = i,
-    observed = fit$true_classes,
-    pred_min = fit$predictions[["lambda.min"]]$class
-  )
-}
-pred_all <- dplyr::bind_rows(pred_all)
-
-# 5. Résumé : temps d'entraînement et nombre de variables sélectionnées
-lasso_summary_time <- data.frame(
-  subset     = seq_along(covtype_lasso_batch),
-  seconds    = sapply(covtype_lasso_batch, function(x) x$training_time)#,
-  #n_vars_min = sapply(covtype_lasso_batch, function(x) n_selected_vars(x$model, "lambda.min"))#,
-  #n_vars_1se = sapply(covtype_lasso_batch, function(x) n_selected_vars(x$model, "lambda.1se"))
-)
-```
-
-### Ridge
-
-#### Exécution du modèle
-
-```{r}
-covtype_ridge_batch <- vector("list", n.test.run)
-cl <- NULL
-
-if (use_parallel) {
-  cl <- parallel::makeCluster(max(1, parallel::detectCores() - 2))
-  doParallel::registerDoParallel(cl)
-}
-
-tryCatch({
-  for (i in seq_len(n.test.run)) {
-    covtype_ridge_batch[[i]] <- fit_ridge_cached(
-      path              = file.path(outdir, sprintf("ridge_fit_%02d.rds", i)),
-      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
-      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
-      chosen_predictors = predictors,
-      seed              = 9 + i,
-      parallel          = use_parallel,
-      notify_label      = paste("Ridge subset", i)
-    )
-  }
-},
-error     = function(e) message("Error dans subset: ", conditionMessage(e)),
-interrupt = function(e) message("Interrompu par user"),
-finally   = stop_cluster(cl)
-)
-```
-
-#### Calcul des prédictions et métriques
-
-```{r}
-#| label: calcul-predictions-ridge
-
-# 1. Vérification : identifiants du sous-échantillon i + même test que le LASSO
-for (i in seq_along(covtype_ridge_batch)) {
-  fit <- covtype_ridge_batch[[i]]
-  stopifnot(
-    identical(fit$train_ids, covtype_subset[[i]]$train$row_id),
-    identical(fit$test_ids,  covtype_subset[[i]]$test$row_id),
-    identical(fit$test_ids,  covtype_lasso_batch[[i]]$test_ids)   # même test que le LASSO
-  )
-}
-
-# 2. Métriques globales : une ligne par sous-échantillon et par lambda
-ridge_metrics <- list()
-for (i in seq_along(covtype_ridge_batch)) {
-  res <- evaluate_ridge_fit(
-    fit         = covtype_ridge_batch[[i]],
-    truth_check = covtype_subset[[i]]$test$Cover_Type,   # test du MÊME sous-échantillon i
-    label       = paste0("subset_", i)
-  )
-  res$subset <- i
-  ridge_metrics[[i]] <- res
-}
-ridge_metrics <- dplyr::bind_rows(ridge_metrics)
-
-# 3. Format long (pour les graphiques avec facet_wrap)
-ridge_long <- tidyr::pivot_longer(
-  ridge_metrics,
-  cols      = -c(subset, model, lambda),
-  names_to  = "metric",
-  values_to = "value"
-)
-ridge_min <- dplyr::filter(ridge_long, lambda == "lambda.min")
-
-# 4. Prédictions : une ligne par observation du test
-pred_all_ridge <- list()
-for (i in seq_along(covtype_ridge_batch)) {
-  fit <- covtype_ridge_batch[[i]]
-  pred_all_ridge[[i]] <- data.frame(
-    subset   = i,
-    observed = fit$true_classes,
-    pred_min = fit$predictions[["lambda.min"]]$class
-  )
-}
-pred_all_ridge <- dplyr::bind_rows(pred_all_ridge)
-
-# 5. Résumé : temps, hilos et lambdas choisis
-ridge_summary <- data.frame(
-  subset     = seq_along(covtype_ridge_batch),
-  train_sec  = sapply(covtype_ridge_batch, function(x) x$training_time),
-  pred_sec   = sapply(covtype_ridge_batch, function(x) x$prediction_time),
-  threads    = sapply(covtype_ridge_batch, function(x) x$threads),
-  lambda_min = sapply(covtype_ridge_batch, function(x) x$params$lambda.min),
-  lambda_1se = sapply(covtype_ridge_batch, function(x) x$params$lambda.1se)
-)
-#ridge_summary
-```
-
-### Random Forest
-
-#### Exécution du modèle
-
-```{r}
-n.test.run <- length(covtype_subset)
-covtype_rf_batch <- vector("list", n.test.run)
-
-# ranger parallélise déjà en interne (num.threads) : pas de cluster doParallel ici
-tryCatch({
-  for (i in seq_len(n.test.run)) {
-    covtype_rf_batch[[i]] <- fit_rf_cached(
-      path              = file.path(outdir, sprintf("rf_defaut_fit_%02d.rds", i)),
-      train_data        = covtype_subset[[i]]$train,   # TRAIN du subset i
-      test_data         = covtype_subset[[i]]$test,    # TEST  du subset i
-      chosen_predictors = predictors,
-      seed              = 9 + i,
-      notify_label      = paste("RF subset", i)
-    )
-  }
-},
-error     = function(e) message("Error dans subset: ", conditionMessage(e)),
-interrupt = function(e) message("Interrompu par user")
-)
-```
-
-#### Calcul des prédictions et métriques
-
-```{r}
-#| label: calcul-predictions-rf
-
-# 1. Vérification : les identifiants enregistrés sont bien ceux du sous-échantillon i
-for (i in seq_along(covtype_rf_batch)) {
-  fit <- covtype_rf_batch[[i]]
-  stopifnot(
-    identical(fit$train_ids, covtype_subset[[i]]$train$row_id),
-    identical(fit$test_ids,  covtype_subset[[i]]$test$row_id),
-    identical(fit$test_ids,  covtype_lasso_batch[[i]]$test_ids),   # même test que le LASSO
-    identical(fit$test_ids,  covtype_ridge_batch[[i]]$test_ids)    # même test que le Ridge
-  )
-}
-
-# 2. Métriques globales : une ligne par sous-échantillon
-rf_metrics_batch <- list()
-for (i in seq_along(covtype_rf_batch)) {
-  res <- evaluate_rf_fit(
-    fit         = covtype_rf_batch[[i]],
-    truth_check = covtype_subset[[i]]$test$Cover_Type,   # test du MÊME sous-échantillon i
-    label       = paste0("subset_", i)
-  )
-  res$subset <- i
-  rf_metrics_batch[[i]] <- res
-}
-rf_metrics_batch <- dplyr::bind_rows(rf_metrics_batch)
-
-# 3. Format long (pour les graphiques avec facet_wrap)
-rf_long <- tidyr::pivot_longer(
-  rf_metrics_batch,
-  cols      = -c(subset, model),
-  names_to  = "metric",
-  values_to = "value"
-)
-
-# 4. Prédictions : une ligne par observation du test
-pred_all_rf <- list()
-for (i in seq_along(covtype_rf_batch)) {
-  fit <- covtype_rf_batch[[i]]
-  pred_all_rf[[i]] <- data.frame(
-    subset   = i,
-    observed = fit$true_classes,
-    pred     = fit$predictions$class
-  )
-}
-pred_all_rf <- dplyr::bind_rows(pred_all_rf)
-
-# 5. Résumé : temps et hyperparamètres utilisés
-rf_summary <- data.frame(
-  subset          = seq_along(covtype_rf_batch),
-  train_sec       = sapply(covtype_rf_batch, function(x) x$training_time),
-  pred_sec        = sapply(covtype_rf_batch, function(x) x$prediction_time),
-  mtry            = sapply(covtype_rf_batch, function(x) x$params$mtry),
-  min_n           = sapply(covtype_rf_batch, function(x) x$params$min_n)
-)
-```
-
-### XGBoost
-
-#### Exécution du modèle
-
+#### Exécution sur les 20 sous-échantillons
 ```{r}
 covtype_xgb_batch <- vector("list", n.test.run)
 
@@ -2339,8 +2329,7 @@ interrupt = function(e) message("Interrompu par user")
 )
 ```
 
-#### Calcul des prédictions et métriques
-
+#### Calcul des prédictions et des métriques
 ```{r}
 #| label: calcul-predictions-xgb
 
@@ -2386,6 +2375,7 @@ xgb_summary <- data.frame(
 )
 ```
 
+:::
 
 # Analyse des résultats
 
