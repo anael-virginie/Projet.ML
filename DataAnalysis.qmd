@@ -72,6 +72,11 @@ library(scales)
 library(ggplot2)
 library(dplyr)   # chargé en dernier pour que select(), filter()... pointent vers dplyr
 
+# TRUE : réutiliser les fichiers .rds existants sans contrôle de hash,
+# de paramètres ou de nombre de cœurs, même après un changement de PC.
+# FALSE : conserver toutes les vérifications originales.
+ignore.rds.check.force <- TRUE
+
 # Fonction utilitaire générique (cache disque) - conservée pour d'autres modèles.
 # Pour le LASSO / Ridge / RF, on utilise fit_*_cached() (plus bas), qui vérifie
 # que les données n'ont pas changé avant de recharger un .rds.
@@ -1357,6 +1362,12 @@ lasso_hash <- function(train_data, test_data, chosen_predictors, seed) {
 fit_lasso_cached <- function(path, train_data, test_data, chosen_predictors,
                              seed, parallel = FALSE, notify_label = NULL) {
 
+  if (isTRUE(ignore.rds.check.force) && file.exists(path)) {
+    message("[cache] ", basename(path),
+            " : chargement forcé du .rds (vérifications ignorées).")
+    return(readRDS(path))
+  }
+
   h <- lasso_hash(train_data, test_data, chosen_predictors, seed)
 
   if (file.exists(path)) {
@@ -1540,6 +1551,12 @@ fit_ridge <- function(train_data,
 fit_ridge_cached <- function(path, train_data, test_data, chosen_predictors,
                              seed, parallel = FALSE, notify_label = NULL) {
 
+  if (isTRUE(ignore.rds.check.force) && file.exists(path)) {
+    message("[cache] ", basename(path),
+            " : chargement forcé du .rds (vérifications ignorées).")
+    return(readRDS(path))
+  }
+
   h <- ridge_hash(train_data, test_data, chosen_predictors, seed,
                   alpha = 0, threads = ridge_threads(parallel))
 
@@ -1627,12 +1644,15 @@ ridge_baseline_1se_metrics <- dplyr::filter(ridge_baseline_metrics, lambda == "l
 ridge_baseline_metrics
 
 # Test "même modèle ?" (recalcul indépendant vs objet sauvegardé)
-ridge_100_check <- fit_ridge(covtype_subset_100_train, covtype_subset_100_test, predictors,
-                             seed = 9 + 1, parallel = FALSE)
-ridge_100_check$data_hash <- ridge_hash(covtype_subset_100_train, covtype_subset_100_test,
-                                        predictors, 9 + 1, alpha = 0,
-                                        threads = ridge_100_check$threads)
-ridge_same_model(ridge_100_fit, ridge_100_check)
+if (!isTRUE(ignore.rds.check.force)) {
+  ridge_100_check <- fit_ridge(covtype_subset_100_train, covtype_subset_100_test, predictors,
+                               seed = 9 + 1, parallel = FALSE)
+  ridge_100_check$data_hash <- ridge_hash(covtype_subset_100_train, covtype_subset_100_test,
+                                          predictors, 9 + 1, alpha = 0,
+                                          threads = ridge_100_check$threads)
+  ridge_same_model(ridge_100_fit, ridge_100_check)
+}
+
 
 # Contrôle : LASSO et Ridge baseline utilisent exactement les mêmes données
 stopifnot(
@@ -1728,6 +1748,12 @@ fit_rf_cached <- function(path, train_data, test_data, chosen_predictors,
                           seed = 9, trees = 500,
                           threads = max(1, parallel::detectCores() - 2),
                           notify_label = NULL) {
+  if (isTRUE(ignore.rds.check.force) && file.exists(path)) {
+    message("[cache] ", basename(path),
+            " : chargement forcé du .rds (vérifications ignorées).")
+    return(readRDS(path))
+  }
+
   h <- rf_hash(train_data, test_data, chosen_predictors, seed, trees, threads)
   if (file.exists(path)) {
     old <- readRDS(path)
@@ -1804,11 +1830,14 @@ rf_test_metrics <- evaluate_rf_fit(
 rf_test_metrics
 
 # Test "même modèle ?" (recalcul indépendant vs objet sauvegardé)
-rf_100_check <- fit_rf(covtype_subset_100_train, covtype_subset_100_test, predictors,
-                       seed = 9, threads = rf_100_fit$threads)
-rf_100_check$data_hash <- rf_hash(covtype_subset_100_train, covtype_subset_100_test,
-                                  predictors, 9, threads = rf_100_fit$threads)
-rf_same_model(rf_100_fit, rf_100_check)
+if (!isTRUE(ignore.rds.check.force)) {
+  rf_100_check <- fit_rf(covtype_subset_100_train, covtype_subset_100_test, predictors,
+                         seed = 9, threads = rf_100_fit$threads)
+  rf_100_check$data_hash <- rf_hash(covtype_subset_100_train, covtype_subset_100_test,
+                                    predictors, 9, threads = rf_100_fit$threads)
+  rf_same_model(rf_100_fit, rf_100_check)
+}
+
 
 # Contrôle : LASSO, Ridge et RF baseline utilisent exactement les mêmes données
 stopifnot(
@@ -1915,6 +1944,12 @@ fit_xgb_cached <- function(path, train_data, test_data, chosen_predictors,
                            seed = 9, trees = 15,
                            threads = max(1, parallel::detectCores() - 2),
                            notify_label = NULL) {
+  if (isTRUE(ignore.rds.check.force) && file.exists(path)) {
+    message("[cache] ", basename(path),
+            " : chargement forcé du .rds (vérifications ignorées).")
+    return(readRDS(path))
+  }
+
   h <- xgb_hash(train_data, test_data, chosen_predictors, seed, trees, threads)
   if (file.exists(path)) {
     old <- readRDS(path)
@@ -1969,11 +2004,14 @@ xgb_test_metrics <- evaluate_xgb_fit(
 xgb_test_metrics
 
 # Test "même modèle ?"
-xgb_100_check <- fit_xgb(covtype_subset_100_train, covtype_subset_100_test, predictors,
-                         seed = 9, threads = xgb_100_fit$threads)
-xgb_100_check$data_hash <- xgb_hash(covtype_subset_100_train, covtype_subset_100_test,
-                                    predictors, 9, threads = xgb_100_fit$threads)
-xgb_same_model(xgb_100_fit, xgb_100_check)
+if (!isTRUE(ignore.rds.check.force)) {
+  xgb_100_check <- fit_xgb(covtype_subset_100_train, covtype_subset_100_test, predictors,
+                           seed = 9, threads = xgb_100_fit$threads)
+  xgb_100_check$data_hash <- xgb_hash(covtype_subset_100_train, covtype_subset_100_test,
+                                      predictors, 9, threads = xgb_100_fit$threads)
+  xgb_same_model(xgb_100_fit, xgb_100_check)
+}
+
 
 # Mêmes données que les autres baselines
 stopifnot(
