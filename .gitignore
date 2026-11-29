@@ -4,3 +4,8 @@
 *.html
 *_files/
 old.results.objects.ignoreresults.objects.zip
+DataAnalysis_cache/
+*.rdb
+*.rdx
+results.objects/*
+!results.objects/*.rds
