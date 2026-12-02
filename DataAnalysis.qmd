@@ -2196,6 +2196,7 @@ La présentation suit quatre étapes : stabilité entre répétitions (@sec-stab
 Dans cette partie, les résultats concernant l'analyse exploratoire sont révélés.
 
 ### Variable binaire : soil_vars
+[NEED TO ADD TEXT]
 
 ```{r}
 covtype_simple <- copy(covtype)
@@ -2224,6 +2225,7 @@ ggplot(covtype_simple, aes(x = Soil_Type, fill = Cover_Type)) +
 ```
 
 ### Variable binaire : Wilderness_Area
+[NEED TO ADD TEXT]
 
 ```{r}
 # Copie d'affichage : ne modifie pas la réponse utilisée dans les modèles.
@@ -2239,6 +2241,7 @@ mosaic(~ Wilderness_Area_4 + Cover_Type, data = covtype_mosaic)
 ```
 
 ### Variables topographiques : distributions et corrélations
+[NEED TO ADD TEXT]
 
 ```{r}
 covtype %>%
@@ -2273,6 +2276,7 @@ topo_cor <- cor(covtype[, topographic_vars, with = FALSE], method = "spearman")
 ```
 
 ### Analyses multivariées : ACP et AFD
+[NEED TO ADD TEXT]
 
 ```{r}
 #| label: fig-pca-varplot
@@ -2948,8 +2952,12 @@ ggplot(resume_global_4, aes(metric, moyenne, fill = algo)) +
 ```
 
 # Discussion {#sec-disscusion}
+Les résultats précédents nous montrent le jeux de données, et décrivent les performances des quatre algorithmes. Cette discussion examine **leurs implications**, les **hypothèses écologiques** susceptibles d'éclairer les confusions observées et les **limites du protocole d'évaluation**.
 
-Les résultats précédents décrivent les performances des quatre algorithmes. Cette discussion examine **leurs implications**, les **hypothèses écologiques** susceptibles d'éclairer les confusions observées et les **limites du protocole d'évaluation**.
+## Analyse exploratoire
+[Discussion sur analyse exploratoire]
+[NEED TO ADD TEXT]
+Implication de l'ACP et AFD
 
 ## Comparaison des modèles et fiabilité par classe
 
