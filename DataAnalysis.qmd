@@ -43,7 +43,7 @@ bibliography: references.bib
 
 # Introduction
 
-[NEED TO ADD TEXT]
+[ADD TEXT]
 
 Les variables sont réparties en quatre groupes :
 
@@ -708,7 +708,7 @@ Enfin, nous avons étudié le **chevauchement entre les vingt sous-échantillons
 
 ::: {.callout-note collapse="true" title="Protocole d’échantillonnage et standardisation"}
 
-### Création des 20 sous-échantillons (#sec-creation-subset)
+### Création des 20 sous-échantillons {#sec-creation-subset}
 
 Fonction auxiliaire utilisée lors de la création des sous-échantillons.
 
@@ -765,11 +765,10 @@ for (i in 1:n.subsets) {
 }
 ```
 
-### Standardisation des variables (#sec-standarisation-variables)
+### Standardisation des variables {#sec-standarisation-variables}
 
 Un sous-échantillonnage stratifié retient `r n.samples` observations par classe pour l'entraînement, soit `r round(100 * n.samples / min(table(covtype$Cover_Type)), 1)` % de l'effectif de la classe la plus rare. Dans chaque classe, le test prélève `r 100 * prop.test` % de l'effectif total parmi les observations restantes, sans chevauchement avec le train. L'opération est répétée `r length(covtype_subset)` fois. Les variables topographiques sont standardisées avec la moyenne et l'écart-type du seul train, puis ces paramètres sont appliqués au test afin d'éviter toute fuite d'information.
 
-[ADDED TEXT 2]
 
 ```{r}
 # Check rapide
@@ -782,7 +781,7 @@ covtype_subset[[1]]$train %>%
                                  list(m = mean, sd = sd)))
 ```
 
-### Vérification des découpages train/test (#sec-standarisation-verification)
+### Vérification des découpages train/test {#sec-standarisation-verification}
 
 Pour chaque sous-échantillon, on vérifie que (i) train et test sont disjoints (via `row_id`), (ii) il n'y a pas de doublons, (iii) le train est équilibré, (iv) le train est bien standardisé (moyenne 0, sd 1) et (v) le test ne l'est **pas** exactement (il a été standardisé avec les statistiques du train, pas les siennes). `row_id` n'est jamais utilisé comme prédicteur : le vecteur `predictors` est explicite.
 
@@ -1068,7 +1067,6 @@ kappa_label <- function(k) {
 ### LASSO
 Le LASSO multinomial (`glmnet`, `alpha = 1`) applique une pénalisation L1 susceptible d’annuler certains coefficients et de sélectionner des variables. Le paramètre de régularisation `lambda` est choisi par validation croisée avec `cv.glmnet` ; les prédictions sont calculées pour `lambda.min` et `lambda.1se`.
 
-[ADDED MODIFICATION TEXT]
 
 #### Fonctions du modèle {#sec-fonction-lasso}
 ```{r}
@@ -1220,7 +1218,6 @@ n_selected_vars <- function(cv_model, lambda) {
 
 ::: {.callout-note collapse="true" title="Exécution et prédictions — baseline et 20 sous-échantillons"}
 
-[ADDED MODIFICATION TEXT]
 
 #### Test baseline (modèle et prédictions) {#sec-test-baseline-lasso}
 Les résultats du test *baseline* sont calculés ci-dessous.
@@ -1350,9 +1347,8 @@ lasso_summary_time <- data.frame(
 ### Ridge
 Le Ridge multinomial (`glmnet`, `alpha = 0`) utilise la même procédure de validation croisée et les mêmes découpages train/test que le LASSO. Sa pénalisation L2 réduit les coefficients sans réaliser de sélection automatique de variables ; les prédictions utilisent également `lambda.min` et `lambda.1se`.
 
-[ADDED MODIFICATION TEXT]
 
-#### Fonctions du modèle  (#sec-fonction-ridge)
+#### Fonctions du modèle {#sec-fonction-ridge}
 ```{r}
 # Empreinte de TOUT ce qui définit le modèle : données, prédicteurs, seed,
 # alpha et nombre de workers (hilos)
@@ -1516,12 +1512,10 @@ ridge_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
 
 ::: {.callout-note collapse="true" title="Exécution et prédictions — baseline et 20 sous-échantillons"}
 
-[ADDED MODIFICATION TEXT]
 
-#### Test baseline (modèle et prédictions) (#sec-test-baseline-ridge)
+#### Test baseline (modèle et prédictions) {#sec-test-baseline-ridge}
 Les résultats du test *baseline* sont calculés ci-dessous.
 
-[ADDED MODIFICATION TEXT]
 ```{r}
 outdir <- "results.objects"
 
@@ -1660,7 +1654,6 @@ ridge_summary <- data.frame(
 ### Random Forest
 Le Random Forest agrège les prédictions de 500 arbres construits sur des échantillons aléatoires. Il est ajusté avec `ranger`, sans recherche d’hyperparamètres : `mtry` et `min.node.size` ne sont pas spécifiés et conservent les valeurs déterminées par l’implémentation (respectivement 7 et 10 dans la configuration décrite). Le choix de ne pas effectuer de *tuning* limite le coût de calcul ; il est compatible avec les performances souvent satisfaisantes des réglages par défaut, sans garantir l’optimalité du modèle [@probst2019rfhyperparameters].
 
-[ADDED MODIFICATION TEXT]
 
 #### Fonctions du modèle {#sec-fonction-rf}
 ```{r}
@@ -1803,12 +1796,10 @@ rf_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
 
 ::: {.callout-note collapse="true" title="Exécution et prédictions — baseline et 20 sous-échantillons"}
 
-[ADDED MODIFICATION TEXT]
 
 #### Test baseline (modèle et prédictions) {#sec-test-baseline-rf}
 Les résultats du test *baseline* sont calculés ci-dessous.
 
-[ADDED MODIFICATION TEXT]
 ```{r}
 outdir <- "results.objects"
 
@@ -1939,7 +1930,6 @@ rf_summary <- data.frame(
 ### XGBoost
 XGBoost construit successivement des arbres qui corrigent les erreurs du modèle précédent (*gradient boosting*). Sans validation croisée ni recherche d’hyperparamètres, la configuration est fixée à 15 itérations (`trees`), une profondeur maximale de 6, un taux d’apprentissage de 0,3, `min_child_weight = 1`, `gamma = 0` et `subsample = 1`. Les 15 itérations correspondent à la valeur par défaut de `parsnip::boost_tree()`, et non à un optimum établi ; ces réglages fixes facilitent la comparaison, mais peuvent limiter les performances.
 
-[ADDED MODIFICATION TEXT]
 
 
 #### Fonctions du modèle {#sec-fonction-xg}
@@ -2070,12 +2060,10 @@ xgb_same_model <- rf_same_model
 
 ::: {.callout-note collapse="true" title="Exécution et prédictions — baseline et 20 sous-échantillons"}
 
-[ADDED MODIFICATION TEXT]
 
-#### Test baseline (modèle et prédictions) (#sec-test-baseline-xg)
+#### Test baseline (modèle et prédictions) {#sec-test-baseline-xg}
 Les résultats du test *baseline* sont calculés ci-dessous.
 
-[ADDED MODIFICATION TEXT]
 ```{r}
 outdir <- "results.objects"
 
@@ -2184,19 +2172,18 @@ xgb_summary <- data.frame(
 
 :::
 
-# Résultats {sec-resultats-title}
+# Résultats {#sec-resultats-title}
 
-[NEED TO ADD TEXT]
 
 Les résultats reposent sur les **20 mêmes couples entraînement/test** pour les quatre modèles : LASSO (`lambda.min`), Ridge (`lambda.min`), Random Forest et XGBoost. L'objectif est de décrire leurs performances globales et par type de couverture forestière.
 
-La présentation suit quatre étapes : stabilité entre répétitions (@sec-stabilite-performances-title), rappel, précision et F1-score par classe (@sec-performances-par-classe), discrimination par les courbes ROC et l'AUC (@sec-courbes-roc-auc-title), puis comparaison des scores moyens (@performances-moyenne-title). **Les causes possibles, les limites et la portée de ces résultats sont discutées séparément dans la section Discussion** (@sec-disscusion) **.**
+La présentation suit quatre étapes : stabilité entre répétitions (@sec-stabilite-performances-title), rappel, précision et F1-score par classe (@sec-performances-par-classe), discrimination par les courbes ROC et l'AUC (@sec-courbes-roc-auc-title), puis comparaison des scores moyens (@sec-performances-moyenne-title). **Les causes possibles, les limites et la portée de ces résultats sont discutées séparément dans la section Discussion** (@sec-discussion) **.**
 
 ## Analyse exploratoire descriptive {#sec-analyse-exploratoire-descriptive}
 Dans cette partie, les résultats concernant l'analyse exploratoire sont révélés.
 
 ### Variable binaire : soil_vars
-[NEED TO ADD TEXT]
+[ADD TEXT]
 
 ```{r}
 covtype_simple <- copy(covtype)
@@ -2225,7 +2212,7 @@ ggplot(covtype_simple, aes(x = Soil_Type, fill = Cover_Type)) +
 ```
 
 ### Variable binaire : Wilderness_Area
-[NEED TO ADD TEXT]
+[ADD TEXT]
 
 ```{r}
 # Copie d'affichage : ne modifie pas la réponse utilisée dans les modèles.
@@ -2241,7 +2228,7 @@ mosaic(~ Wilderness_Area_4 + Cover_Type, data = covtype_mosaic)
 ```
 
 ### Variables topographiques : distributions et corrélations
-[NEED TO ADD TEXT]
+[ADD TEXT]
 
 ```{r}
 covtype %>%
@@ -2276,7 +2263,7 @@ topo_cor <- cor(covtype[, topographic_vars, with = FALSE], method = "spearman")
 ```
 
 ### Analyses multivariées : ACP et AFD
-[NEED TO ADD TEXT]
+[ADD TEXT]
 
 ```{r}
 #| label: fig-pca-varplot
@@ -2595,7 +2582,7 @@ Les matrices ci-dessous détaillent, pour chaque modèle, les proportions de cla
 
 Les proportions sont calculées séparément sur les vingt tests, puis présentées sous forme de moyenne ± écart-type. Les précisions indéfinies en l'absence de prédictions sont exclues de la moyenne. Le LASSO et le Ridge sont évalués à `lambda.min`.
 
-**Intérêt.** Contrairement aux métriques globales, ces matrices permettent d'identifier précisément les confusions entre les sept catégories forestières (voir Song et Wang, 2023).
+**Intérêt.** Contrairement aux métriques globales, ces matrices permettent d'identifier précisément les confusions entre les sept catégories forestières [@song2023species].
 
 ```{r}
 #| label: calcul-matrices-confusion-quatre-modeles
@@ -2774,7 +2761,7 @@ tracer_matrices_cote_a_cote("XGBoost")
 **Méthode.** 
 
 * Les courbes ROC *one-vs-rest* comparent sensibilité et taux de faux positifs selon le seuil de probabilité mesurant la discrimination via le AUC. Pour chacun des quatre modèles, les probabilités sont analysées séparément sur vingt tests (avec `lambda.min` pour LASSO et Ridge). 
-* Les courbes sont interpolées sur une grille commune, les AUC sont résumées par classe en moyenne ± écart-type, sans fusionner les tests (cf. Robles-Guerrero et al., 2019).
+* Les courbes sont interpolées sur une grille commune, les AUC sont résumées par classe en moyenne ± écart-type, sans fusionner les tests [@robles2019multiclass].
 
 
 ```{r}
@@ -2909,7 +2896,7 @@ tracer_roc("Random Forest")
 tracer_roc("XGBoost")
 ```
 
-### Performances moyennes par modèle et choix du meilleur algorithme {#performances-moyenne-title}
+### Performances moyennes par modèle et choix du meilleur algorithme {#sec-performances-moyenne-title}
 
 **Question scientifique.** Quel algorithme présente les meilleures performances **en moyenne sur les 20 répétitions, toutes classes confondues** ?
 
@@ -2951,17 +2938,14 @@ ggplot(resume_global_4, aes(metric, moyenne, fill = algo)) +
   theme_rapport
 ```
 
-# Discussion {#sec-disscusion}
+# Discussion {#sec-discussion}
 Les résultats précédents nous montrent le jeux de données, et décrivent les performances des quatre algorithmes. Cette discussion examine **leurs implications**, les **hypothèses écologiques** susceptibles d'éclairer les confusions observées et les **limites du protocole d'évaluation**.
 
 ## Analyse exploratoire
-[Discussion sur analyse exploratoire]
-[NEED TO ADD TEXT]
-Implication de l'ACP et AFD
-
+[ADD TEXT]
 ## Comparaison des modèles et fiabilité par classe
 
-Random Forest présente le meilleur F1-score macro moyen dans les configurations testées, suivi de XGBoost, du LASSO et du Ridge (@performances-moyenne-title). Ce classement suggère que les approches arborées captent mieux certaines relations non linéaires et interactions entre les variables cartographiques et la couverture forestière. 
+Random Forest présente le meilleur F1-score macro moyen dans les configurations testées, suivi de XGBoost, du LASSO et du Ridge (@sec-performances-moyenne-title). Ce classement suggère que les approches arborées captent mieux certaines relations non linéaires et interactions entre les variables cartographiques et la couverture forestière. 
 On aurait pu attendre que le Ridge surpasse le LASSO, l'objectif étant la performance prédictive plutôt que la sélection de variables. L'inverse observé suggère que certaines variables écartées par le LASSO sont peu pertinentes ou bruitées pour distinguer les classes, ce qui rejoint l'idée que les méthodes arborées privilégient naturellement les variables les plus informatives lors des divisions.
 
 Le **décalage entre rappel et précision** est central pour apprécier la fiabilité des résultats (@sec-performances-par-classe). Les classes 4 et 5 sont souvent reconnues lorsqu'elles sont réellement présentes, mais de nombreuses observations d'autres classes leur sont aussi attribuées: leur rappel élevé ne suffit donc pas à garantir un F1-score élevé. La classe 2 présente souvent le phénomène inverse, avec une précision relativement bonne mais un rappel limité. Cela nous montre que l'examen des deux métriques est indispensable: selon l'usage envisagé, ne pas détecter une couverture ou l'attribuer à tort peut avoir des conséquences différentes.
@@ -2970,29 +2954,22 @@ Les courbes ROC apportent une information complémentaire (@sec-courbes-roc-auc-
 
 ## Hypothèses écologiques sur les confusions {#discussion-explication-ecologique}
 
-Les confusions récurrentes entre **Épicéa/Sapin et Pin tordu (classes 1–2)**, puis entre **Pin ponderosa et Douglas (classes 3–6)**, pourraient refléter des conditions environnementales partiellement communes. Certaines de ces formations peuvent occuper des milieux similaires comme XXX [A COMPLETER] (@sec-fiches-forestieres). Les seules variables topographiques et pédologiques utilisées pourraient alors ne pas suffire à les séparer nettement. Cela sagit d'une hypothèse avec nos connaissances limiter sur ce type de sols: pour confirmer cela il faudrait notamment examiner les variables responsables des confusions et les caractéristiques écologiques des observations mal classées.
+Les confusions récurrentes entre **Épicéa/Sapin et Pin tordu (classes 1–2)**, puis entre **Pin ponderosa et Douglas (classes 3–6)**, pourraient refléter des conditions environnementales partiellement communes. Certaines de ces formations peuvent occuper des milieux similaires comme [ADD TEXT] (@sec-fiches-forestieres). Les seules variables topographiques et pédologiques utilisées pourraient alors ne pas suffire à les séparer nettement. Cela sagit d'une hypothèse avec nos connaissances limiter sur ce type de sols: pour confirmer cela il faudrait notamment examiner les variables responsables des confusions et les caractéristiques écologiques des observations mal classées.
 
 ## Limites méthodologiques et portée des résultats
 
 Les modèles ont été comparés sur les **mêmes découpages train/test**, ce qui permet la comparaison. Cependant, les vingt tirages réutilisent une partie des mêmes observations, surtout dans les classes les moins représentées (@sec-chauvauchement-20subset).
 
-L'entraînement utilise **2 000 observations par classe**, alors que les jeux de test conservent une distribution proche de celle des données initiales. Les classes 1 et 2, très nombreuses dans le jeu complet, ne sont ainsi représentées à l'entraînement que par une faible fraction de leurs observations disponibles. Leur diversité écologique pourrait être insuffisamment couverte par les 2000 observations pour l' entrainement. Inversement, les classes moins nombreuses comme [A COMPLETER] sont échantillonnées proportionnellement beaucoup plus fortement. Ce décalage peut contribuer aux différences de rappel et de précision observer, mais il pourrait avoir d' autres causes.
+L'entraînement utilise **2 000 observations par classe**, alors que les jeux de test conservent une distribution proche de celle des données initiales. Les classes 1 et 2, très nombreuses dans le jeu complet, ne sont ainsi représentées à l'entraînement que par une faible fraction de leurs observations disponibles. Leur diversité écologique pourrait être insuffisamment couverte par les 2000 observations pour l' entrainement. Inversement, les classes moins nombreuses comme [ADD TEXT] sont échantillonnées proportionnellement beaucoup plus fortement. Ce décalage peut contribuer aux différences de rappel et de précision observer, mais il pourrait avoir d' autres causes.
 
 Enfin, le LASSO et le Ridge sélectionnent leur pénalisation par validation croisée, tandis que Random Forest et XGBoost utilisent des configurations fixes sans optimisation systématique des hyperparamètres. **La comparaison porte sur les procédures effectivement testées**, non sur les meilleures performances possibles de chaque famille de modèles. Le choix de Random Forest doit donc être compris comme le meilleur résultat selon le F1-score macro **dans ce contexte** et pourrait etre améliorer d'avantage.
 
 # Conclusion
-? 
-
-
-[NEED TO ADD TEXT]
-
+[ADD TEXT]
 ## Perspectives
 Ayant les modeles arbores comme les meilleurs modeles il pourrait etre envisable de réaliser un tuning pour voir si on obtient des meilleurs résultats
 
+# Références
 
-# Références méthodologiques
-
-Robles-Guerrero, A., Saucedo-Anaya, T., González-Ramírez, E., & De la Rosa-Vargas, J. I. (2019). *Analysis of a multiclass classification problem by Lasso Logistic Regression and Singular Value Decomposition to identify sound patterns in queenless bee colonies*. Computers and Electronics in Agriculture, 159, 69–74. Voir notamment p. 71–72 (AUC par classe et séparation entraînement/test).
-
-Song, G., & Wang, Q. (2023). *Species classification from hyperspectral leaf information using machine learning approaches*. Ecological Informatics, 76, 102141. Voir notamment p. 4–5 (protocole de validation et métriques), p. 7 (figure 4 : accuracy et Kappa), et p. 9 (figures 5–6 : sensibilité, précision et F1-score par espèce).
-
+::: {#refs}
+:::
