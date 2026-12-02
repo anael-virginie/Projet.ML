@@ -460,234 +460,14 @@ Le krummholz ne correspond pas à une espèce unique. Il peut être composé de 
 </script>
 ```
 
+## Présentation du dataset
+Pour connaitre un peu mieux le dataset, nous avons commencer par une analyse exploratoire afin d'étudier les caractéristiques des variables et la distribution des différentes classes.
 
-# Matériel et méthodes
-Pour cette étude, nous avons d'abord importé et préparé le jeu de données Covertype, composé de variables cartographiques permettant de caractériser sept types de couverture forestière (@sec-import-prepare). 
-
-Une analyse exploratoire a ensuite été réalisée afin d'étudier les caractéristiques des variables et la distribution des différentes classes (résultats présenté dans @sec-analyse-exploratoire-descriptive).
-
-Puis 20 subsets du jeu de données Covertype on été créé, comprenant chacun un jeu d'entraînement et un jeu de test (@sec-creation-subset).
-
-Enfin, nous avons développé et appliqué quatre modèles de classification : deux linéaire pénalisé (LASSO et Ridge) et deux basé sur des arbres (Random Forest et XGBoost) (méthode détaillé dans @sec-methodes-de-modelisation), évalués à l'aide de plusieurs métriques afin de comparer leurs performances globales et par classe (@sec-choix-metrique).
-
-::: {.callout-note collapse="true" title="Importation nomenclature et configuration des données"}
-## Importation, nomenclature et configuration des données {#sec-import-prepare}
-
-### Chargement des packages
-
-```{r}
-#| message: false
-#| warning: false
-#| echo: false
-
-# Modèles
-library(glmnet)
-library(ranger)
-library(rpart)
-library(yardstick)
-library(tidymodels)
-library(xgboost)
-
-# Parallélisation
-library(doParallel)
-
-# Manipulation / exploration
-library(data.table)
-library(psych)
-library(FactoMineR)
-library(factoextra)
-library(vcd)
-library(R.utils)
-library(scales)
-library(ggplot2)
-library(dplyr)   # chargé en dernier pour que select(), filter()... pointent vers dplyr
-
-# TRUE : réutiliser les fichiers .rds existants sans contrôle de hash,
-# de paramètres ou de nombre de cœurs, même après un changement de PC.
-# FALSE : conserver toutes les vérifications originales.
-ignore.rds.check.force <- TRUE
-
-# Fonction utilitaire générique (cache disque) - conservée pour d'autres modèles.
-# Pour le LASSO / Ridge / RF, on utilise fit_*_cached() (plus bas), qui vérifie
-# que les données n'ont pas changé avant de recharger un .rds.
-compute_or_load <- function(object_name,
-                            path = NULL,
-                            compute,
-                            envir = .GlobalEnv,
-                            notify_label = NULL,
-                            force = FALSE) {
-  is_keras_path <- !is.null(path) && grepl("\\.keras$", path, ignore.case = TRUE)
-
-  notify <- function(msg) {
-    if (!is.null(notify_label) && exists("notify_telegram", mode = "function")) {
-      try(notify_telegram(msg), silent = TRUE)
-    }
-    invisible(NULL)
-  }
-
-  if (!force && exists(object_name, envir = envir, inherits = FALSE)) {
-    message("[cache] '", object_name, "' already in the R environment. Reusing it.")
-    return(get(object_name, envir = envir, inherits = FALSE))
-  }
-
-  if (!force && !is.null(path) && file.exists(path)) {
-    message("[cache] '", object_name, "' not in environment. Loading from disk: ", path)
-    result <- if (is_keras_path) keras3::load_model(path) else readRDS(path)
-    assign(object_name, result, envir = envir)
-    return(result)
-  }
-
-  message("[cache] '", object_name, "' not found in environment or on disk. Computing...")
-  notify(paste0("Started: ", notify_label))
-
-  t0 <- Sys.time()
-  result <- compute()
-  elapsed <- difftime(Sys.time(), t0, units = "secs")
-  attr(result, "elapsed") <- elapsed
-  message("[cache] '", object_name, "' computed in ", format(round(elapsed, 1)), " s")
-
-  if (!is.null(path)) {
-    dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-    if (is_keras_path) keras3::save_model(result, path) else saveRDS(result, file = path)
-  }
-
-  assign(object_name, result, envir = envir)
-  notify(paste0("Completed: ", notify_label))
-
-  result
-}
+### Importation dataset
+Pour ce faire, nous avons d'abord importé et préparé le jeu de données Covertype, composé de variables cartographiques permettant de caractériser sept types de couverture forestière. L'ensemble de ces étapes de prétraitement est centralisé dans un script dédié (data-import-prepa.R), exécuté ci-dessous :
+```{r, echo = TRUE}
+source("data-import-prepa.R")
 ```
-
-### Configuration graphique globale
-
-```{r}
-#| label: configuration-graphique
-#| echo: false
-couleurs_cover <- c("1" = "#1B5E20", "2" = "#66A61E", "3" = "#D99A32",
-                    "4" = "#56B4E9", "5" = "#E6C229", "6" = "#A65628", "7" = "#8073AC")
-couleurs_modeles <- c("LASSO" = "#0072B2", "Ridge" = "#E69F00",
-                      "Random Forest" = "#009E73", "XGBoost" = "#CC79A7")
-couleurs_metriques <- c("Rappel" = "#0072B2", "Précision" = "#D55E00", "F1-score" = "#009E73")
-couleur_neutre <- "#64748B"
-couleur_matrice <- "#08519C"
-couleur_hasard <- "#B22222"
-couleurs_contribution <- c("#00AFBB", "#E7B800", "#FC4E07")
-taille_base <- 14
-taille_titre <- 18
-taille_sous_titre <- 14
-taille_titre_axes <- 15
-taille_axes <- 13
-taille_legende <- 13
-taille_facettes <- 15
-taille_caption <- 11
-taille_annotations <- 4.5
-taille_cellules <- 3.2
-taille_axes_denses <- 10
-theme_rapport <- theme_minimal(base_size = taille_base) +
-  theme(plot.title = element_text(size = taille_titre, face = "bold"),
-        plot.subtitle = element_text(size = taille_sous_titre),
-        axis.title = element_text(size = taille_titre_axes),
-        axis.text = element_text(size = taille_axes, colour = "black"),
-        legend.title = element_text(size = taille_legende, face = "bold"),
-        legend.text = element_text(size = taille_legende),
-        strip.text = element_text(size = taille_facettes, face = "bold"),
-        plot.caption = element_text(size = taille_caption),
-        legend.position = "bottom", panel.grid.minor = element_blank())
-theme_set(theme_rapport)
-```
-
-### Documentation du jeu de données
-
-```{r}
-info_lines <- readLines("data/covtype.info")
-#head(info_lines, 30)
-```
-
-### Importation et nomenclature des variables
-
-```{r}
-covtype <- fread("data/covtype.data.gz", header = FALSE)
-
-dim(covtype)
-
-# View(covtype)
-```
-
-#### Nom des variables
-
-Le jeu de données contient `r format(nrow(covtype), big.mark = " ")` observations et `r ncol(covtype)` variables.
-
-```{r}
-topographic_vars <- c(
-  "Elevation",
-  "Aspect",
-  "Slope",
-  "Horizontal_Distance_To_Hydrology",
-  "Vertical_Distance_To_Hydrology",
-  "Horizontal_Distance_To_Roadways",
-  "Hillshade_9am",
-  "Hillshade_Noon",
-  "Hillshade_3pm",
-  "Horizontal_Distance_To_Fire_Points"
-)
-
-wilderness_vars <- paste0("Wilderness_Area_", 1:4)
-
-soil_vars <- paste0("Soil_Type_", 1:40)
-
-cover_type <- "Cover_Type"
-
-colnames(covtype) <- c(
-  topographic_vars,
-  wilderness_vars,
-  soil_vars,
-  cover_type
-)
-
-# Variable cible = variable qualitative à 7 classes
-covtype[, Cover_Type := factor(Cover_Type)]
-
-# ---------- Dictionnaires de libellés pour les graphiques ----------
-# Les valeurs et les noms internes restent inchangés pour la modélisation.
-# Les étiquettes ne servent qu'à l'affichage.
-cover_names <- c(
-  "1" = "Épicéa/Sapin",
-  "2" = "Pin tordu",
-  "3" = "Pin ponderosa",
-  "4" = "Peuplier/Saule",
-  "5" = "Tremble",
-  "6" = "Douglas",
-  "7" = "Arbres rabougris (Krummholz)"
-)
-cover_labels <- setNames(
-  paste0(names(cover_names), "-", cover_names), names(cover_names)
-)
-# Version compacte destinée aux facettes petites (p. ex. sept ROC par modèle).
-cover_labels_courts <- c(
-  "1" = "1-Épicéa/Sapin", "2" = "2-Pin tordu",
-  "3" = "3-Pin ponderosa", "4" = "4-Peuplier/Saule",
-  "5" = "5-Tremble", "6" = "6-Douglas",
-  "7" = "7-Rabougris"
-)
-
-variable_labels <- c(
-  Elevation = "Élévation", Aspect = "Orientation", Slope = "Pente",
-  Horizontal_Distance_To_Hydrology = "Dist. hydro. horiz.",
-  Vertical_Distance_To_Hydrology = "Dist. hydro. vert.",
-  Horizontal_Distance_To_Roadways = "Dist. routes",
-  Hillshade_9am = "Ombrage 9 h", Hillshade_Noon = "Ombrage midi",
-  Hillshade_3pm = "Ombrage 15 h",
-  Horizontal_Distance_To_Fire_Points = "Dist. points de feu"
-)
-variable_labels <- c(
-  variable_labels,
-  setNames(paste0("Zone ", 1:4), paste0("Wilderness_Area_", 1:4)),
-  setNames(paste0("Sol ", 1:40), paste0("Soil_Type_", 1:40))
-)
-# Les vecteurs nommés sont utilisables dans ggplot2 avec labels = ...
-# et pour les facettes avec labeller = ggplot2::as_labeller(...).
-```
-
 Les variables sont réparties en quatre groupes :
 
 - `r length(topographic_vars)` variables topographiques ;
@@ -695,14 +475,251 @@ Les variables sont réparties en quatre groupes :
 - `r length(soil_vars)` variables binaires correspondant aux types de sols ;
 - `Cover_Type`, la variable à expliquer.
 
-:::
+### Variable binaire : soil_vars
+[NEED TO ADD TEXT]
 
+```{r}
+covtype_simple <- copy(covtype)
+ncol(covtype)
+ncol(covtype_simple)
+
+soil_cols <- grep("^Soil_Type", names(covtype_simple), value = TRUE)
+length(soil_cols)
+
+all(rowSums(covtype_simple[, ..soil_cols]) == 1)  # TRUE = one-hot parfait
+
+covtype_simple[, Soil_Type := factor(max.col(.SD, ties.method = "first"),
+                              levels = seq_along(soil_cols),
+                              labels = soil_cols),
+        .SDcols = soil_cols]
+
+covtype_simple[, (soil_cols) := NULL]
+
+ggplot(covtype_simple, aes(x = Soil_Type, fill = Cover_Type)) +
+  geom_bar(position = "fill") +
+  coord_flip() +
+  scale_fill_manual(values = couleurs_cover, labels = cover_labels) +
+  scale_x_discrete(labels = variable_labels) +
+  labs(y = "Proportion", x = "Type de sol") +
+  theme_rapport
+```
+
+### Variable binaire : Wilderness_Area
+[NEED TO ADD TEXT]
+
+```{r}
+# Copie d'affichage : ne modifie pas la réponse utilisée dans les modèles.
+covtype_mosaic <- as.data.frame(covtype)
+covtype_mosaic$Cover_Type <- factor(covtype_mosaic$Cover_Type,
+                                    levels = names(cover_labels),
+                                    labels = unname(cover_labels))
+# Mosaic plot pour chaque Area
+mosaic(~ Cover_Type + Wilderness_Area_1, data = covtype_mosaic)
+mosaic(~ Wilderness_Area_2 + Cover_Type, data = covtype_mosaic)
+mosaic(~ Wilderness_Area_3 + Cover_Type, data = covtype_mosaic)
+mosaic(~ Wilderness_Area_4 + Cover_Type, data = covtype_mosaic)
+```
+
+### Variables topographiques : distributions et corrélations
+[NEED TO ADD TEXT]
+
+```{r}
+covtype %>%
+  dplyr::select(all_of(topographic_vars)) %>%
+  tidyr::pivot_longer(cols = everything(), names_to = "Variable", values_to = "Valeur") %>%
+  ggplot(aes(x = Valeur)) +
+  geom_histogram(bins = 30, fill = couleur_neutre, color = "white") +
+  facet_wrap(~ Variable, scales = "free",
+             labeller = ggplot2::as_labeller(variable_labels)) +
+  scale_x_continuous(labels = label_number(big.mark = " ")) +
+  theme_rapport +
+  theme(
+    axis.text.x = element_text(angle = 30, hjust = 1, size = taille_axes_denses),
+    panel.spacing = unit(1, "lines")
+  ) +
+  labs(
+    title = "Distribution des variables topographiques",
+    x = "Valeur",
+    y = "Effectif"
+  )
+```
+
+```{r}
+topo_recap <- psych::describe(covtype[, topographic_vars, with = FALSE])
+topo.flt_recap <- topo_recap[, c("mean", "sd", "median", "min", "max", "se", "kurtosis")]
+print(topo.flt_recap)
+```
+
+```{r}
+topo_cor <- cor(covtype[, topographic_vars, with = FALSE], method = "spearman")
+#corrplot::corrplot(topo_cor)
+```
+
+### Analyses multivariées : ACP et AFD
+[NEED TO ADD TEXT]
+
+```{r}
+#| label: fig-pca-varplot
+#| fig-cap: "ACP : cercle des corrélations."
+#| echo: false
+### Analyses multivariées préalables : ACP sur les variables topographiques
+
+topographic_vars_names <- names(covtype)[1:10]
+
+set.seed(9)
+PCA_topo_vars <- covtype[, c(topographic_vars_names, "Cover_Type"), with = FALSE] %>%
+  as.data.frame() %>%
+  dplyr::group_by(Cover_Type) %>%
+  dplyr::slice_sample(n = 100) %>%
+  dplyr::ungroup() %>%
+  dplyr::select(-Cover_Type)
+colnames(PCA_topo_vars) <- unname(variable_labels[colnames(PCA_topo_vars)])
+
+# ACP
+resultat_acp <- PCA(PCA_topo_vars, scale.unit = TRUE, graph = FALSE)
+
+# Graphique ACP
+p_var <- fviz_pca_var(resultat_acp,
+                      col.var = "contrib",
+                      gradient.cols = couleurs_contribution, ggtheme = theme_rapport,
+                      repel = TRUE) +
+  ggtitle("")
+p_var
+```
+
+```{r}
+#| label: fig-pca-biplot
+#| fig-cap: "ACP : projection des individus et des variables."
+#| echo: false
+set.seed(9)
+PCA_topo_vars_sup <- covtype[, c(topographic_vars_names, "Cover_Type"), with = FALSE] %>%
+  as.data.frame() %>%
+  dplyr::group_by(Cover_Type) %>%
+  dplyr::slice_sample(n = 100) %>%
+  dplyr::ungroup() %>%
+  dplyr::select(Cover_Type)
+
+p_biplot <- fviz_pca_biplot(resultat_acp,
+                            habillage = factor(PCA_topo_vars_sup$Cover_Type,
+                                               levels = names(cover_labels),
+                                               labels = unname(cover_labels)),
+                            geom.ind = "point",
+                            palette = unname(couleurs_cover), ggtheme = theme_rapport,
+                            repel = FALSE) +
+  ggtitle("")
+p_biplot
+```
+
+```{r}
+#| label: fig-fda
+#| fig-cap: "Analyse factorielle discriminante."
+#| echo: false
+set.seed(9)
+
+FDA_data <- covtype[, c(topographic_vars, "Cover_Type"), with = FALSE] %>%
+  as.data.frame() %>%
+  dplyr::mutate(Cover_Type = factor(Cover_Type)) %>%
+  dplyr::group_by(Cover_Type) %>%
+  dplyr::slice_sample(n = 100) %>%
+  dplyr::ungroup()
+
+# Réalisation de la FDA
+fda_modele <- MASS::lda(
+  Cover_Type ~ .,
+  data = FDA_data
+)
+
+# Projection des individus sur les axes discriminants
+projection_fda <- predict(fda_modele)$x
+
+resultats_fda <- data.frame(
+  LD1 = projection_fda[, 1],
+  LD2 = projection_fda[, 2],
+  Cover_Type = FDA_data$Cover_Type
+)
+
+# Pourcentage de discrimination par axe
+importance_axes <- fda_modele$svd^2
+importance_axes <- importance_axes / sum(importance_axes)
+
+# Coefficients discriminants des variables topographiques
+coeff <- as.data.frame(fda_modele$scaling[, 1:2])
+coeff$Variable <- unname(variable_labels[rownames(coeff)])
+colnames(coeff)[1:2] <- c("LD1", "LD2")
+
+# Mise à l'échelle des flèches
+facteur <- min(
+  diff(range(resultats_fda$LD1)) / diff(range(coeff$LD1)),
+  diff(range(resultats_fda$LD2)) / diff(range(coeff$LD2))
+)
+
+# Graphique
+p_fda <- ggplot() +
+  geom_point(
+    data = resultats_fda,
+    aes(x = LD1, y = LD2, color = Cover_Type),
+    alpha = 0.6,
+    size = 1.5
+  ) +
+  geom_segment(
+    data = coeff,
+    aes(x = 0, y = 0, xend = LD1 * facteur, yend = LD2 * facteur),
+    arrow = arrow(length = grid::unit(0.2, "cm")),
+    color = "black"
+  ) +
+  geom_text(
+    data = coeff,
+    aes(x = LD1 * facteur, y = LD2 * facteur, label = Variable),
+    color = "black",
+    size = taille_annotations,
+    check_overlap = TRUE
+  ) +
+  labs(
+    title = "",
+    x = paste0("LD1 (", round(importance_axes[1] * 100, 1), " %)"),
+    y = paste0("LD2 (", round(importance_axes[2] * 100, 1), " %)"),
+    color = "Cover Type"
+  ) +
+  scale_colour_manual(values = couleurs_cover, labels = cover_labels) +
+  theme_rapport
+
+p_fda
+```
+
+### Distribution de la variable cible `Cover_Type`
+
+Il s'agit d'une variable qualitative à `r nlevels(covtype$Cover_Type)` classes fortement déséquilibrée. Les catégories 1 et 2 concentrent la grande majorité des effectifs (`r format(max(table(covtype$Cover_Type)), big.mark = " ")` et `r format(sort(table(covtype$Cover_Type), decreasing = TRUE)[2], big.mark = " ")` observations respectivement), à l'opposé de la classe `r names(which.min(table(covtype$Cover_Type)))` qui ne compte que `r format(min(table(covtype$Cover_Type)), big.mark = " ")` échantillons.
+
+```{r}
+covtype %>%
+  ggplot(aes(x = Cover_Type, fill = Cover_Type)) +
+  geom_bar() +
+  geom_text(stat = "count", aes(label = after_stat(paste0(scales::comma(count), " (", round(100 * count / sum(count), 1), " %)"))), vjust = -0.5, size = taille_annotations) +
+  scale_x_discrete(labels = cover_labels) +
+  scale_fill_manual(values = couleurs_cover) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  theme_rapport +
+  theme(legend.position = "none",
+        axis.text.x = element_text(angle = 35, hjust = 1)) +
+  labs(
+    title = "Distribution des classes Cover_Type",
+    x = "Cover Type",
+    y = "Effectif"
+  )
+```
+
+
+# Matériel et méthodes
+
+20 subsets du jeu de données Covertype on été créé, comprenant chacun un jeu d'entraînement et un jeu de test (@sec-creation-subset).
+
+Enfin, nous avons développé et appliqué quatre modèles de classification : deux linéaire pénalisé (LASSO et Ridge) et deux basé sur des arbres (Random Forest et XGBoost) (méthode détaillé dans @sec-methodes-de-modelisation), évalués à l'aide de plusieurs métriques afin de comparer leurs performances globales et par classe (@sec-choix-metrique).
 
 
 ## Protocole d’échantillonnage et standardisation
 Pour notre analyse, nous avons décidé de créer **20 sous-échantillons** à partir du jeu de données initial (@sec-creation-subset). Chaque sous-échantillon comprend un **jeu d'entraînement** de 2 000 observations par type de couverture forestière (*Cover_Type*), soit 14 000 observations au total, ainsi qu'un **jeu de test** constitué d'environ 27,2 % des observations initiales de chaque classe, sélectionnées parmi celles non retenues pour l'entraînement. Ce choix permet de **préserver approximativement les proportions initiales des différentes classes** dans le jeu de test.
 
-Les variables topographiques des deux jeux de données ont ensuite été standardisées à partir de la moyenne et de l'écart-type calculés uniquement sur le jeu d'entraînement, afin d'éviter toute fuite d'information (@sec-standarisation-variables).
+Les variables topographiques des deux jeux de données ont ensuite été standardisées à partir de la moyenne et de l'écart-type calculés uniquement sur le jeu d'entraînement, afin d'éviter toute fuite d'information {@sec-standarisation-variables}.
 
 Enfin, nous avons étudié le **chevauchement entre les vingt sous-échantillons** afin d'évaluer la réutilisation des mêmes observations et ses implications pour l'interprétation des résultats, avant de procéder à la modélisation (@sec-chauvauchement-20subset).
 
@@ -2178,242 +2195,6 @@ xgb_summary <- data.frame(
 Les résultats reposent sur les **20 mêmes couples entraînement/test** pour les quatre modèles : LASSO (`lambda.min`), Ridge (`lambda.min`), Random Forest et XGBoost. L'objectif est de décrire leurs performances globales et par type de couverture forestière.
 
 La présentation suit quatre étapes : stabilité entre répétitions (@sec-stabilite-performances-title), rappel, précision et F1-score par classe (@sec-performances-par-classe), discrimination par les courbes ROC et l'AUC (@sec-courbes-roc-auc-title), puis comparaison des scores moyens (@sec-performances-moyenne-title). **Les causes possibles, les limites et la portée de ces résultats sont discutées séparément dans la section Discussion** (@sec-discussion) **.**
-
-## Analyse exploratoire descriptive {#sec-analyse-exploratoire-descriptive}
-Dans cette partie, les résultats concernant l'analyse exploratoire sont révélés.
-
-### Variable binaire : soil_vars
-[ADD TEXT]
-
-```{r}
-covtype_simple <- copy(covtype)
-ncol(covtype)
-ncol(covtype_simple)
-
-soil_cols <- grep("^Soil_Type", names(covtype_simple), value = TRUE)
-length(soil_cols)
-
-all(rowSums(covtype_simple[, ..soil_cols]) == 1)  # TRUE = one-hot parfait
-
-covtype_simple[, Soil_Type := factor(max.col(.SD, ties.method = "first"),
-                              levels = seq_along(soil_cols),
-                              labels = soil_cols),
-        .SDcols = soil_cols]
-
-covtype_simple[, (soil_cols) := NULL]
-
-ggplot(covtype_simple, aes(x = Soil_Type, fill = Cover_Type)) +
-  geom_bar(position = "fill") +
-  coord_flip() +
-  scale_fill_manual(values = couleurs_cover, labels = cover_labels) +
-  scale_x_discrete(labels = variable_labels) +
-  labs(y = "Proportion", x = "Type de sol") +
-  theme_rapport
-```
-
-### Variable binaire : Wilderness_Area
-[ADD TEXT]
-
-```{r}
-# Copie d'affichage : ne modifie pas la réponse utilisée dans les modèles.
-covtype_mosaic <- as.data.frame(covtype)
-covtype_mosaic$Cover_Type <- factor(covtype_mosaic$Cover_Type,
-                                    levels = names(cover_labels),
-                                    labels = unname(cover_labels))
-# Mosaic plot pour chaque Area
-mosaic(~ Cover_Type + Wilderness_Area_1, data = covtype_mosaic)
-mosaic(~ Wilderness_Area_2 + Cover_Type, data = covtype_mosaic)
-mosaic(~ Wilderness_Area_3 + Cover_Type, data = covtype_mosaic)
-mosaic(~ Wilderness_Area_4 + Cover_Type, data = covtype_mosaic)
-```
-
-### Variables topographiques : distributions et corrélations
-[ADD TEXT]
-
-```{r}
-covtype %>%
-  dplyr::select(all_of(topographic_vars)) %>%
-  tidyr::pivot_longer(cols = everything(), names_to = "Variable", values_to = "Valeur") %>%
-  ggplot(aes(x = Valeur)) +
-  geom_histogram(bins = 30, fill = couleur_neutre, color = "white") +
-  facet_wrap(~ Variable, scales = "free",
-             labeller = ggplot2::as_labeller(variable_labels)) +
-  scale_x_continuous(labels = label_number(big.mark = " ")) +
-  theme_rapport +
-  theme(
-    axis.text.x = element_text(angle = 30, hjust = 1, size = taille_axes_denses),
-    panel.spacing = unit(1, "lines")
-  ) +
-  labs(
-    title = "Distribution des variables topographiques",
-    x = "Valeur",
-    y = "Effectif"
-  )
-```
-
-```{r}
-topo_recap <- psych::describe(covtype[, topographic_vars, with = FALSE])
-topo.flt_recap <- topo_recap[, c("mean", "sd", "median", "min", "max", "se", "kurtosis")]
-print(topo.flt_recap)
-```
-
-```{r}
-topo_cor <- cor(covtype[, topographic_vars, with = FALSE], method = "spearman")
-#corrplot::corrplot(topo_cor)
-```
-
-### Analyses multivariées : ACP et AFD
-[ADD TEXT]
-
-```{r}
-#| label: fig-pca-varplot
-#| fig-cap: "ACP : cercle des corrélations."
-#| echo: false
-### Analyses multivariées préalables : ACP sur les variables topographiques
-
-topographic_vars_names <- names(covtype)[1:10]
-
-set.seed(9)
-PCA_topo_vars <- covtype[, c(topographic_vars_names, "Cover_Type"), with = FALSE] %>%
-  as.data.frame() %>%
-  dplyr::group_by(Cover_Type) %>%
-  dplyr::slice_sample(n = 100) %>%
-  dplyr::ungroup() %>%
-  dplyr::select(-Cover_Type)
-colnames(PCA_topo_vars) <- unname(variable_labels[colnames(PCA_topo_vars)])
-
-# ACP
-resultat_acp <- PCA(PCA_topo_vars, scale.unit = TRUE, graph = FALSE)
-
-# Graphique ACP
-p_var <- fviz_pca_var(resultat_acp,
-                      col.var = "contrib",
-                      gradient.cols = couleurs_contribution, ggtheme = theme_rapport,
-                      repel = TRUE) +
-  ggtitle("")
-p_var
-```
-
-```{r}
-#| label: fig-pca-biplot
-#| fig-cap: "ACP : projection des individus et des variables."
-#| echo: false
-set.seed(9)
-PCA_topo_vars_sup <- covtype[, c(topographic_vars_names, "Cover_Type"), with = FALSE] %>%
-  as.data.frame() %>%
-  dplyr::group_by(Cover_Type) %>%
-  dplyr::slice_sample(n = 100) %>%
-  dplyr::ungroup() %>%
-  dplyr::select(Cover_Type)
-
-p_biplot <- fviz_pca_biplot(resultat_acp,
-                            habillage = factor(PCA_topo_vars_sup$Cover_Type,
-                                               levels = names(cover_labels),
-                                               labels = unname(cover_labels)),
-                            geom.ind = "point",
-                            palette = unname(couleurs_cover), ggtheme = theme_rapport,
-                            repel = FALSE) +
-  ggtitle("")
-p_biplot
-```
-
-```{r}
-#| label: fig-fda
-#| fig-cap: "Analyse factorielle discriminante."
-#| echo: false
-set.seed(9)
-
-FDA_data <- covtype[, c(topographic_vars, "Cover_Type"), with = FALSE] %>%
-  as.data.frame() %>%
-  dplyr::mutate(Cover_Type = factor(Cover_Type)) %>%
-  dplyr::group_by(Cover_Type) %>%
-  dplyr::slice_sample(n = 100) %>%
-  dplyr::ungroup()
-
-# Réalisation de la FDA
-fda_modele <- MASS::lda(
-  Cover_Type ~ .,
-  data = FDA_data
-)
-
-# Projection des individus sur les axes discriminants
-projection_fda <- predict(fda_modele)$x
-
-resultats_fda <- data.frame(
-  LD1 = projection_fda[, 1],
-  LD2 = projection_fda[, 2],
-  Cover_Type = FDA_data$Cover_Type
-)
-
-# Pourcentage de discrimination par axe
-importance_axes <- fda_modele$svd^2
-importance_axes <- importance_axes / sum(importance_axes)
-
-# Coefficients discriminants des variables topographiques
-coeff <- as.data.frame(fda_modele$scaling[, 1:2])
-coeff$Variable <- unname(variable_labels[rownames(coeff)])
-colnames(coeff)[1:2] <- c("LD1", "LD2")
-
-# Mise à l'échelle des flèches
-facteur <- min(
-  diff(range(resultats_fda$LD1)) / diff(range(coeff$LD1)),
-  diff(range(resultats_fda$LD2)) / diff(range(coeff$LD2))
-)
-
-# Graphique
-p_fda <- ggplot() +
-  geom_point(
-    data = resultats_fda,
-    aes(x = LD1, y = LD2, color = Cover_Type),
-    alpha = 0.6,
-    size = 1.5
-  ) +
-  geom_segment(
-    data = coeff,
-    aes(x = 0, y = 0, xend = LD1 * facteur, yend = LD2 * facteur),
-    arrow = arrow(length = grid::unit(0.2, "cm")),
-    color = "black"
-  ) +
-  geom_text(
-    data = coeff,
-    aes(x = LD1 * facteur, y = LD2 * facteur, label = Variable),
-    color = "black",
-    size = taille_annotations,
-    check_overlap = TRUE
-  ) +
-  labs(
-    title = "",
-    x = paste0("LD1 (", round(importance_axes[1] * 100, 1), " %)"),
-    y = paste0("LD2 (", round(importance_axes[2] * 100, 1), " %)"),
-    color = "Cover Type"
-  ) +
-  scale_colour_manual(values = couleurs_cover, labels = cover_labels) +
-  theme_rapport
-
-p_fda
-```
-
-### Distribution de la variable cible `Cover_Type`
-
-Il s'agit d'une variable qualitative à `r nlevels(covtype$Cover_Type)` classes fortement déséquilibrée. Les catégories 1 et 2 concentrent la grande majorité des effectifs (`r format(max(table(covtype$Cover_Type)), big.mark = " ")` et `r format(sort(table(covtype$Cover_Type), decreasing = TRUE)[2], big.mark = " ")` observations respectivement), à l'opposé de la classe `r names(which.min(table(covtype$Cover_Type)))` qui ne compte que `r format(min(table(covtype$Cover_Type)), big.mark = " ")` échantillons.
-
-```{r}
-covtype %>%
-  ggplot(aes(x = Cover_Type, fill = Cover_Type)) +
-  geom_bar() +
-  geom_text(stat = "count", aes(label = after_stat(paste0(scales::comma(count), " (", round(100 * count / sum(count), 1), " %)"))), vjust = -0.5, size = taille_annotations) +
-  scale_x_discrete(labels = cover_labels) +
-  scale_fill_manual(values = couleurs_cover) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
-  theme_rapport +
-  theme(legend.position = "none",
-        axis.text.x = element_text(angle = 35, hjust = 1)) +
-  labs(
-    title = "Distribution des classes Cover_Type",
-    x = "Cover Type",
-    y = "Effectif"
-  )
-```
 
 ## Analyse des modèles {#sec-analyse-modeles}
 Dans cette partie, les résultats concernant l'analyse des modèles sont révélés.
