@@ -43,16 +43,12 @@ bibliography: references.bib
 
 # Introduction
 
-[ADD TEXT]
+Cartographier la végétation sur de vastes espaces forestiers a longtemps exigé des campagnes de terrain complexes ou des images satellites coûteuses. Trouver des alternatives reposant sur des informations cartographiques déjà disponibles constituait donc un véritable enjeu. Dans ce projet, nous exploitons un dataset créé en 1998 @misc_covertype_31 qui réunit des données topographiques et géologiques afin de prédire le type de couverture forestière (Cover_Type), autrement dit les espèces d'arbres dominantes. L'intérêt majeur de ces variables réside dans leur stabilité temporelle (le relief d'une montagne change pas du jour au lendemain!).
 
-Les variables sont réparties en quatre groupes :
+L'objectif de ce travail est de concevoir des modèles d'apprentissage automatique (machine learning) capables d'estimer le Cover_Type à partir de ces seules données cartographiques, dans un contexte de classification multiclasse à sept catégories.
 
-- variables topographiques ;
-- variables binaires correspondant aux zones sauvages ;
-- variables binaires correspondant aux types de sols ;
-- la variable à expliquer.
+Nous débuterons par une phase d'exploration des données, puis nous établirons un protocole d'évaluation pour comparer plusieurs algorithmes (régression logistique régularisée de type Lasso et Ridge, random forest et XGBoost), afin de retenir le modèle le plus pertinent.
 
-La question est de proposer des algorithmes d'apprentissage automatique pour prédire le type de couverture forestière (`Cover_Type`) à partir de variables cartographiques uniquement (pas de données de télédétection). Il s'agit d'un problème de classification multiclasse (7 classes).
 
 ## Présentation écologique des couvertures forestières
 ### Fiches des couvertures forestières {#sec-fiches-forestieres}
