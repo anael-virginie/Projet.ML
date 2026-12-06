@@ -461,6 +461,7 @@ Pour connaitre un peu mieux le dataset, nous avons commencer par une analyse exp
 
 ### Importation dataset
 Pour ce faire, nous avons d'abord importé et préparé le jeu de données Covertype, composé de variables cartographiques permettant de caractériser sept types de couverture forestière. L'ensemble de ces étapes de prétraitement est centralisé dans un script dédié (data-import-prepa.R), exécuté ci-dessous :
+
 ```{r, echo = TRUE}
 # Data-Import-Preparation.R
 
@@ -648,6 +649,7 @@ variable_labels <- c(
 # Les vecteurs nommés sont utilisables dans ggplot2 avec labels = ...
 # et pour les facettes avec labeller = ggplot2::as_labeller(...).
 ```
+
 Les variables sont réparties en quatre groupes :
 
 - `r length(topographic_vars)` variables topographiques ;
@@ -1149,12 +1151,13 @@ overlap_resume <- overlap_by_class %>%
   )
 ```
 
+
 ```{r}
 #| label: fig-overlap-subsets
 #| fig-cap: "Chevauchement des sous-échantillons par classe : part commune du jeu d'entraînement (diagonale = 100 %). La couleur remplace les étiquettes numériques pour éviter leur chevauchement."
 #| echo: false
-#| fig-width: 14
-#| fig-height: 10
+#| fig-width: 18
+#| fig-height: 9
 #| fig-dpi: 150
 
 # Matrice intégrale : chaque paire est représentée par une case.
@@ -1167,22 +1170,43 @@ overlap_visu <- overlap_by_class %>%
   )
 
 ggplot(overlap_visu, aes(x = numero1, y = numero2, fill = proportion_commune)) +
-  geom_tile(color = "white", linewidth = 0.12) +
-  facet_wrap(~ Cover_Type, ncol = 2,
-             labeller = ggplot2::as_labeller(cover_labels_courts)) +
-  scale_x_continuous(breaks = c(1, 5, 10, 15, 20), expand = c(0, 0)) +
-  scale_y_reverse(breaks = c(1, 5, 10, 15, 20), expand = c(0, 0)) +
-  scale_fill_gradient(low = "#f7fbff", high = couleur_matrice,
-                      limits = c(0, 1), labels = scales::label_percent(accuracy = 1)) +
+  geom_tile(color = "grey75", linewidth = 0.15) +
+  facet_wrap(
+    ~ Cover_Type,
+    ncol = 4,
+    labeller = ggplot2::as_labeller(cover_labels_courts)
+  ) +
+  scale_x_continuous(
+    breaks = c(1, 5, 10, 15, 20),
+    expand = c(0, 0)
+  ) +
+  scale_y_reverse(
+    breaks = c(1, 5, 10, 15, 20),
+    expand = c(0, 0)
+  ) +
+  scale_fill_gradientn(
+    colours = c("#B8D8EA", "#6BAED6", "#2171B5", "#08306B"),
+    limits = c(0, 1),
+    breaks = c(0, 0.25, 0.5, 0.75, 1),
+    labels = scales::label_percent(accuracy = 1)
+  ) +
   coord_fixed() +
-  labs(x = "Sous-échantillon d'entraînement", y = "Sous-échantillon d'entraînement",
-       fill = "Part commune") +
+  labs(
+    x = "Sous-échantillon d'entraînement",
+    y = "Sous-échantillon d'entraînement",
+    fill = "Part commune"
+  ) +
   theme_rapport +
-  theme(panel.grid = element_blank(),
-        axis.text = element_text(size = taille_axes_denses),
-        strip.text = element_text(size = taille_axes_denses),
-        legend.position = "bottom")
+  theme(
+    panel.grid = element_blank(),
+    axis.text = element_text(size = 9),
+    strip.text = element_text(size = 10, face = "bold"),
+    axis.title = element_text(size = 12),
+    legend.position = "bottom",
+    panel.spacing = grid::unit(0.8, "lines")
+  )
 ```
+
 
 Le recouvrement est surtout élevé pour les classes 4 et 5 : `r overlap_resume$moyenne[overlap_resume$Cover_Type == 4]` et `r overlap_resume$moyenne[overlap_resume$Cover_Type == 5]` observations communes en moyenne (respectivement `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 4]` % et `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 5]` % des `r n.samples` observations du train). Leurs effectifs initiaux plus faibles favorisent la réutilisation des mêmes observations. Les vingt tirages ne sont donc pas indépendants ; les écarts-types décrivent seulement leur variabilité observée.
 
@@ -1318,7 +1342,9 @@ Les classes prédites sont évaluées par `r paste(class_metrics, collapse = ", 
 
 ### Fonctions communes aux modèles {#sec-fonction-communes}
 Création des fonctions communes pour réaliser les prédictions des modéles.
+
 ::: {.callout-note collapse="true" title="Fonctions communes"}
+
 ```{r}
 # ---------- Évaluation d'un modèle ----------
 # pred_proba : matrice n x K, ou tableau n x K x 1 (sortie de predict.glmnet)
@@ -1388,6 +1414,7 @@ kappa_label <- function(k) {
   )
 }
 ```
+
 :::
 
 ### LASSO
@@ -1395,7 +1422,9 @@ Le LASSO multinomial (`glmnet`, `alpha = 1`) applique une pénalisation L1 susce
 
 
 ::: {.callout-note collapse="true" title="Fonctions du modèle"}
+
 #### Fonctions du modèle {#sec-fonction-lasso}
+
 ```{r}
 # ---------- Ajustement du LASSO multinomial ----------
 fit_lasso <- function(train_data,
@@ -1542,6 +1571,7 @@ n_selected_vars <- function(cv_model, lambda) {
   sum(nz)
 }
 ```
+
 :::
 
 ::: {.callout-note collapse="true" title="Exécution et prédictions — baseline et 20 sous-échantillons"}
@@ -1574,6 +1604,7 @@ baseline_metrics
 ```
 
 #### Exécution sur les 20 sous-échantillons {#sec-20-subset-excution-lasso}
+
 ```{r}
 stop_cluster <- function(cl = NULL) {
   if (!is.null(cl)) {
@@ -1676,7 +1707,9 @@ lasso_summary_time <- data.frame(
 Le Ridge multinomial (`glmnet`, `alpha = 0`) utilise la même procédure de validation croisée et les mêmes découpages train/test que le LASSO. Sa pénalisation L2 réduit les coefficients sans réaliser de sélection automatique de variables ; les prédictions utilisent également `lambda.min` et `lambda.1se`.
 
 ::: {.callout-note collapse="true" title="Fonctions du modèle"}
+
 #### Fonctions du modèle {#sec-fonction-ridge}
+
 ```{r}
 # Empreinte de TOUT ce qui définit le modèle : données, prédicteurs, seed,
 # alpha et nombre de workers (hilos)
@@ -1837,6 +1870,7 @@ ridge_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
   all(checks)
 }
 ```
+
 :::
 
 ::: {.callout-note collapse="true" title="Exécution et prédictions — baseline et 20 sous-échantillons"}
@@ -1890,6 +1924,7 @@ stopifnot(
 ```
 
 #### Exécution sur les 20 sous-échantillons {#sec-20-subset-excution-ridge}
+
 ```{r}
 covtype_ridge_batch <- vector("list", n.test.run)
 cl <- NULL
@@ -1984,7 +2019,9 @@ ridge_summary <- data.frame(
 Le Random Forest agrège les prédictions de 500 arbres construits sur des échantillons aléatoires. Il est ajusté avec `ranger`, sans recherche d’hyperparamètres : `mtry` et `min.node.size` ne sont pas spécifiés et conservent les valeurs déterminées par l’implémentation (respectivement 7 et 10 dans la configuration décrite). Le choix de ne pas effectuer de *tuning* limite le coût de calcul ; il est compatible avec les performances souvent satisfaisantes des réglages par défaut, sans garantir l’optimalité du modèle [@probst2019rfhyperparameters].
 
 ::: {.callout-note collapse="true" title="Fonctions du modèle"}
+
 #### Fonctions du modèle {#sec-fonction-rf}
+
 ```{r}
 # Empreinte de TOUT ce qui définit le modèle : données, prédicteurs, seed,
 # nb d'arbres et nb de hilos
@@ -2122,6 +2159,7 @@ rf_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
   all(checks)
 }
 ```
+
 :::
 
 ::: {.callout-note collapse="true" title="Exécution et prédictions — baseline et 20 sous-échantillons"}
@@ -2174,6 +2212,7 @@ stopifnot(
 ```
 
 #### Exécution sur les 20 sous-échantillons {#sec-20-subset-excution-rf}
+
 ```{r}
 n.test.run <- length(covtype_subset)
 covtype_rf_batch <- vector("list", n.test.run)
@@ -2262,7 +2301,9 @@ XGBoost construit successivement des arbres qui corrigent les erreurs du modèle
 
 
 ::: {.callout-note collapse="true" title="Fonctions du modèle"}
+
 #### Fonctions du modèle {#sec-fonction-xg}
+
 ```{r}
 # ---------- XGBoost (sans tuning) ----------
 # Hyperparamètres = valeurs par défaut de xgboost, écrites explicitement.
@@ -2387,6 +2428,7 @@ evaluate_xgb_fit <- function(fit, truth_check, label = "XGBoost") {
 }
 xgb_same_model <- rf_same_model
 ```
+
 :::
 
 ::: {.callout-note collapse="true" title="Exécution et prédictions — baseline et 20 sous-échantillons"}
@@ -2435,6 +2477,7 @@ stopifnot(
 ```
 
 #### Exécution sur les 20 sous-échantillons {#sec-20-subset-excution-xg}
+
 ```{r}
 covtype_xgb_batch <- vector("list", n.test.run)
 
@@ -2597,6 +2640,7 @@ scores_4_modeles %>%
 
 
 ### Performances par classe : rappel, précision et F1-score (quatre modèles) {#sec-performances-par-classe}
+
 ```{r}
 #| label: preparer-matrices-quatre-modeles
 #| echo: false
@@ -3218,4 +3262,5 @@ Il pourrait être intéressant d'évaluer l'importance des variables explicative
 # Références
 
 ::: {#refs}
+
 :::
