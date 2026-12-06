@@ -1352,6 +1352,7 @@ kappa_label <- function(k) {
 Le LASSO multinomial (`glmnet`, `alpha = 1`) applique une pénalisation L1 susceptible d’annuler certains coefficients et de sélectionner des variables. Le paramètre de régularisation `lambda` est choisi par validation croisée avec `cv.glmnet` ; les prédictions sont calculées pour `lambda.min` et `lambda.1se`.
 
 
+::: {.callout-note collapse="true" title="Fonctions du modèle"}
 #### Fonctions du modèle {#sec-fonction-lasso}
 ```{r}
 # ---------- Ajustement du LASSO multinomial ----------
@@ -1499,6 +1500,7 @@ n_selected_vars <- function(cv_model, lambda) {
   sum(nz)
 }
 ```
+:::
 
 ::: {.callout-note collapse="true" title="Exécution et prédictions — baseline et 20 sous-échantillons"}
 
@@ -1938,7 +1940,7 @@ ridge_summary <- data.frame(
 ### Random Forest
 Le Random Forest agrège les prédictions de 500 arbres construits sur des échantillons aléatoires. Il est ajusté avec `ranger`, sans recherche d’hyperparamètres : `mtry` et `min.node.size` ne sont pas spécifiés et conservent les valeurs déterminées par l’implémentation (respectivement 7 et 10 dans la configuration décrite). Le choix de ne pas effectuer de *tuning* limite le coût de calcul ; il est compatible avec les performances souvent satisfaisantes des réglages par défaut, sans garantir l’optimalité du modèle [@probst2019rfhyperparameters].
 
-
+::: {.callout-note collapse="true" title="Fonctions du modèle"}
 #### Fonctions du modèle {#sec-fonction-rf}
 ```{r}
 # Empreinte de TOUT ce qui définit le modèle : données, prédicteurs, seed,
@@ -2077,6 +2079,7 @@ rf_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
   all(checks)
 }
 ```
+:::
 
 ::: {.callout-note collapse="true" title="Exécution et prédictions — baseline et 20 sous-échantillons"}
 
@@ -2215,7 +2218,7 @@ rf_summary <- data.frame(
 XGBoost construit successivement des arbres qui corrigent les erreurs du modèle précédent (*gradient boosting*). Sans validation croisée ni recherche d’hyperparamètres, la configuration est fixée à 15 itérations (`trees`), une profondeur maximale de 6, un taux d’apprentissage de 0,3, `min_child_weight = 1`, `gamma = 0` et `subsample = 1`. Les 15 itérations correspondent à la valeur par défaut de `parsnip::boost_tree()`, et non à un optimum établi ; ces réglages fixes facilitent la comparaison, mais peuvent limiter les performances.
 
 
-
+::: {.callout-note collapse="true" title="Fonctions du modèle"}
 #### Fonctions du modèle {#sec-fonction-xg}
 ```{r}
 # ---------- XGBoost (sans tuning) ----------
@@ -2341,6 +2344,7 @@ evaluate_xgb_fit <- function(fit, truth_check, label = "XGBoost") {
 }
 xgb_same_model <- rf_same_model
 ```
+:::
 
 ::: {.callout-note collapse="true" title="Exécution et prédictions — baseline et 20 sous-échantillons"}
 
@@ -2998,22 +3002,36 @@ Le **décalage entre rappel et précision** est central pour apprécier la fiabi
 
 Les courbes ROC apportent une information complémentaire (@sec-courbes-roc-auc-title). Une AUC élevée indique une bonne capacité à classer une observation de la classe considérée devant une observation des autres classes, **sans garantir** une bonne précision des prédictions au seuil de classification retenu ni une bonne calibration des probabilités. Il n'est donc pas contradictoire d'observer une AUC élevée et un F1-score plus faible pour une même classe.
 
-## Hypothèses écologiques sur les confusions {#discussion-explication-ecologique}
+## Hypothèses écologiques sur les confusions  {#discussion-explication-ecologique}
 
-Les confusions récurrentes entre **Épicéa/Sapin et Pin tordu (classes 1–2)**, puis entre **Pin ponderosa et Douglas (classes 3–6)**, pourraient refléter des conditions environnementales partiellement communes. Certaines de ces formations peuvent occuper des milieux similaires comme [ADD TEXT] (@sec-fiches-forestieres). Les seules variables topographiques et pédologiques utilisées pourraient alors ne pas suffire à les séparer nettement. Cela sagit d'une hypothèse avec nos connaissances limiter sur ce type de sols: pour confirmer cela il faudrait notamment examiner les variables responsables des confusions et les caractéristiques écologiques des observations mal classées.
+Les confusions récurrentes entre les **classes 1 et 2 (Épicéa/Sapin et Pin tordu)**, ainsi qu'entre les **classes 3 et 6 (Pin ponderosa et Douglas)**, pourraient s'expliquer par plusieurs facteurs écologiques et méthodologiques.
+
+Premièrement, ces confusions pourraient refléter des conditions environnementales partiellement communes. Certaines formations forestières peuvent occuper des milieux similaires. Par exemple, le **pin tordu (classe 2)** possède une aire écologique relativement large, susceptible de recouvrir celle des peuplements d'épicéas et de sapins (**classe 1** ; @sec-fiches-forestieres). Cela indiquerait que les variables topographiques et pédologiques utilisées pourraient donc ne pas suffire à distinguer nettement ces formations. Cette hypothèse est cohérente avec les caractéristiques écologiques présentées dans la littérature (@sec-fiches-forestieres).
+
+Deuxièmement, le protocole d'échantillonnage pour créer les subsets pourrait également contribuer aux erreurs de classification. Chaque modèle a été entraîné sur 2 000 observations par classe, alors que les jeux de test conservent une distribution proche de celle des données initiales. Les **classes 1 et 2**, largement majoritaires dans le jeu complet, ne sont ainsi représentées à l'entraînement que par une faible proportion de leurs observations disponibles. Les 2 000 observations sélectionnées pourraient ne pas couvrir toute leur diversité écologique, ce qui pourrait limiter la capacité des modèles à reconnaître certaines situations environnementales.
+
+À l'inverse, les classes moins nombreuses, notamment les **classes 4 (Peuplier/Saule) et 5 (Tremble)**, sont échantillonnées proportionnellement beaucoup plus fortement. Cette différence de représentation pourrait contribuer aux variations de rappel et de précision entre les classes. Elle ne permet toutefois pas, à elle seule, d'expliquer les confusions observées, qui peuvent également dépendre des caractéristiques écologiques des formations et des propriétés propres à chaque algorithme.
+
+Ainsi, les erreurs de classification pourraient résulter d'une combinaison entre le chevauchement écologique des classes et les effets du protocole d'échantillonnage. Des analyses complémentaires seraient nécessaires pour déterminer l'importance relative de ces deux mécanismes.
+
+
 
 ## Limites méthodologiques et portée des résultats
 
-Les modèles ont été comparés sur les **mêmes découpages train/test**, ce qui permet la comparaison. Cependant, les vingt tirages réutilisent une partie des mêmes observations, surtout dans les classes les moins représentées (@sec-chauvauchement-20subset).
+Les modèles ont été comparés sur les mêmes découpages train/test, ce qui garantit des conditions d'évaluation comparables. Cependant, les vingt tirages réutilisent une partie des mêmes observations, particulièrement dans les classes les moins représentées (@sec-chauvauchement-20subset). Cela est a prendre en compte.
 
-L'entraînement utilise **2 000 observations par classe**, alors que les jeux de test conservent une distribution proche de celle des données initiales. Les classes 1 et 2, très nombreuses dans le jeu complet, ne sont ainsi représentées à l'entraînement que par une faible fraction de leurs observations disponibles. Leur diversité écologique pourrait être insuffisamment couverte par les 2000 observations pour l' entrainement. Inversement, les classes moins nombreuses comme [ADD TEXT] sont échantillonnées proportionnellement beaucoup plus fortement. Ce décalage peut contribuer aux différences de rappel et de précision observer, mais il pourrait avoir d' autres causes.
+Le choix d'un entraînement équilibré de 2 000 observations par classe, malgré le déséquilibre initial du jeu de données, peut influencer les performances par classe. Les implications de ce choix sur les confusions observées sont discutées dans @discussion-explication-ecologique.
 
-Enfin, le LASSO et le Ridge sélectionnent leur pénalisation par validation croisée, tandis que Random Forest et XGBoost utilisent des configurations fixes sans optimisation systématique des hyperparamètres. **La comparaison porte sur les procédures effectivement testées**, non sur les meilleures performances possibles de chaque famille de modèles. Le choix de Random Forest doit donc être compris comme le meilleur résultat selon le F1-score macro **dans ce contexte** et pourrait etre améliorer d'avantage.
+Enfin, le LASSO et le Ridge sélectionnent leur pénalisation par validation croisée, tandis que Random Forest et XGBoost utilisent des configurations fixes, sans optimisation de leurs hyperparamètres. Random Forest doit ainsi être considéré comme le modèle ayant obtenu le meilleur F1-score macro dans les conditions de cette étude, sans exclure la possibilité d'améliorer davantage ses performances du XGboost.
 
 # Conclusion
-[ADD TEXT]
+Les variables cartographiques permettent de prédire les types de couverture forestière, mais leur capacité discriminante varie selon les classes. La confusions entre certaines classes pourrait avoir une origine écologique, mais aussi méthodologique. Finalement, les modèles arborés obtiennent les meilleurs performances globales par rapport aux méthodes linéaires régularisés.
+
 ## Perspectives
-Ayant les modeles arbores comme les meilleurs modeles il pourrait etre envisable de réaliser un tuning pour voir si on obtient des meilleurs résultats
+Les modèles arborés, Random Forest et XGBoost, ayant obtenu les meilleures performances dans cette étude, une perspective serait de réaliser une optimisation systématique de leurs hyperparamètres (*tuning*). Cette démarche permettrait notamment d'évaluer si des ajustements du nombre d'arbres, de leur profondeur ou des paramètres de régularisation peuvent améliorer les performances prédictives, en particulier pour les classes les plus difficiles à distinguer.
+
+Il pourrait être intéressant d'évaluer l'importance des variables explicatives dans chacun des modèles. Bien que cette étude n'ait pas eu pour objectif de réduire le nombre de variables utilisées, ce qui explique l'absence d'une analyse approfondie de leur sélection, une telle démarche pourrait contribuer à mieux comprendre les facteurs environnementaux influençant la répartition des différents types de couverture forestière. Cependant, la plupart des modèles ont conservé la quasi-totalité des variables disponibles, ce qui pourrait rendre leur interprétation complexe (plus de 40).
+
 
 # Références
 
