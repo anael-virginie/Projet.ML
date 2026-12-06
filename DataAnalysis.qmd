@@ -689,6 +689,15 @@ ggplot(covtype_simple, aes(x = Soil_Type, fill = Cover_Type)) +
 ```
 
 ### Variable binaire : Wilderness_Area
+
+Les Cover_type 1 et 2 représentent plus de la moitié des observations de présences/abences en ce qui concerne la variable Wilderness_area1 (@fig-mosaic-area-1). Les autres Cover_type sont bien moins représentés et trois d'entre eux présentent un nombre très faible ou nul de valeurs de présence (3, 4, 6). Les Cover_type 5 et 7 présentent une majorité de valeurs de présences. Enfin, le ratio est plus équilibré pour 1 et 2 dont le nombre présences est quasiment égal au nombre d'absences proportionnellement.
+
+Comme pour la première aire sauvage, les Cover_type 1 et 2 sont surreprésentés comparé aux autres avec plus de la moitié des observations pour Wilderness_area2 (@fig-mosaic-area-2). Les cover_type 3, 4, 5, 6, et 7 présentent très peu voir pas présences, le ratio est fortement déséquilibré. De même, que pour Wilderness_area1, les Cover_type 1 et 2 ont un ratio de présences/absences équilibré.
+
+La distribution des observations entre les Cover_type reste la même que pour Wilderness_area1 et Wilderness_area2 (@fig-mosaic-area-3). Néanmoins, les ratios de présences/absences sont plus équilibrés pour les derniers couverts, excepté pour le 4 qui présente pas ou très peu de présences. 5 et 7 sont les seuls Cover_type à avoir un ratio en faveur des présences.
+
+Les observations sont réparties comme pour les précédents Cover_type (@fig-mosaic-area-4). Pour cette dernière modalité de Wilderness_area, les ratios sont très déséquilibrés en faveur des absences pour 1, 2, 5 et 7. D'autre part, le Cover_type 4 présente quant à lui un large déséquilibre en faveur des présences. Les couverts 3 et 6 sont plutôt équilibrés avec légèrement davantage de présence.
+
 ```{r}
 #| label: fig-mosaic-area
 #| fig-cap: "Distribution du Cover_type selon les Wilderness_Area"
@@ -704,15 +713,11 @@ mosaic(~ Cover_Type + Wilderness_Area_3, data = covtype)
 mosaic(~ Cover_Type + Wilderness_Area_4, data = covtype)
 ```
 
-Les Cover_type 1 et 2 représentent plus de la moitié des observations de présences/abences en ce qui concerne la variable Wilderness_area1 (@fig-mosaic-area-1). Les autres Cover_type sont bien moins représentés et trois d'entre eux présentent un nombre très faible ou nul de valeurs de présence (3, 4, 6). Les Cover_type 5 et 7 présentent une majorité de valeurs de présences. Enfin, le ratio est plus équilibré pour 1 et 2 dont le nombre présences est quasiment égal au nombre d'absences proportionnellement.
 
-Comme pour la première aire sauvage, les Cover_type 1 et 2 sont surreprésentés comparé aux autres avec plus de la moitié des observations pour Wilderness_area2 (@fig-mosaic-area-2). Les cover_type 3, 4, 5, 6, et 7 présentent très peu voir pas présences, le ratio est fortement déséquilibré. De même, que pour Wilderness_area1, les Cover_type 1 et 2 ont un ratio de présences/absences équilibré.
-
-La distribution des observations entre les Cover_type reste la même que pour Wilderness_area1 et Wilderness_area2 (@fig-mosaic-area-3). Néanmoins, les ratios de présences/absences sont plus équilibrés pour les derniers couverts, excepté pour le 4 qui présente pas ou très peu de présences. 5 et 7 sont les seuls Cover_type à avoir un ratio en faveur des présences.
-
-Les observations sont réparties comme pour les précédents Cover_type (@fig-mosaic-area-4). Pour cette dernière modalité de Wilderness_area, les ratios sont très déséquilibrés en faveur des absences pour 1, 2, 5 et 7. D'autre part, le Cover_type 4 présente quant à lui un large déséquilibre en faveur des présences. Les couverts 3 et 6 sont plutôt équilibrés avec légèrement davantage de présence.
 
 ### Variables topographiques : distributions et corrélations
+La distribution pour chaque variable topographique (@fig-hist-topo) varie nettement. A l’exception de la variable “Orientation” qui présente une distribution bimodale, la totalité des distributions sont unimodales. Parmi ces dernières, les variables “Ombrage 9h”, “Ombrage midi” et “Elevation” ont une distribution asymétrique à gauche. A l’inverse, “Dist. points de feu”, “Dist. hydro. horiz.”, “Dist.routes”, “Pente” et “Dist. hydro.vert” ont une distribution asymétrique à droite. Seule “Ombrage 15 h” est associée à une distribution symétrique. Aucune variable n’est donc clairement normale mais cela n’impact pas la construction des modèles RF et XGBoost qui s’en affranchissent. En revanche, l’hétérogénéité des échelles confirme la nécessité de la standardisation, notamment pour les méthodes Lasso et Ridge. 
+
 ```{r}
 #| label: fig-hist-topo
 #| fig-cap: "Distribution des variables topographiques"
@@ -746,9 +751,6 @@ topo_cor <- cor(covtype[, topographic_vars, with = FALSE], method = "spearman")
 #corrplot::corrplot(topo_cor)
 ```
 
-La distribution pour chaque variable topographique (@fig-hist-topo) varie nettement. A l’exception de la variable “Orientation” qui présente une distribution bimodale, la totalité des distributions sont unimodales. Parmi ces dernières, les variables “Ombrage 9h”, “Ombrage midi” et “Elevation” ont une distribution asymétrique à gauche. A l’inverse, “Dist. points de feu”, “Dist. hydro. horiz.”, “Dist.routes”, “Pente” et “Dist. hydro.vert” ont une distribution asymétrique à droite. Seule “Ombrage 15 h” est associée à une distribution symétrique. Aucune variable n’est donc clairement normale mais cela n’impact pas la construction des modèles RF et XGBoost qui s’en affranchissent. En revanche, l’hétérogénéité des échelles confirme la nécessité de la standardisation, notamment pour les méthodes Lasso et Ridge. 
-
-
 ### Analyses multivariées : ACP et AFD
 
 #### ACP
@@ -759,7 +761,7 @@ La distribution pour chaque variable topographique (@fig-hist-topo) varie nettem
 #| echo: false
 # Échantillonnage unique (100 individus par type de couverture)
 set.seed(9)
-echant_topo <- covtype[, c(topographic_vars_names, "Cover_Type"), with = FALSE] %>%
+echant_topo <- covtype[, c(topographic_vars, "Cover_Type"), with = FALSE] %>%
   as.data.frame() %>%
   dplyr::group_by(Cover_Type) %>%
   dplyr::slice_sample(n = 100) %>%
@@ -800,7 +802,7 @@ fviz_eig(resultat_acp, addlabels = TRUE, ncp = 10, ggtheme = theme_rapport) +
 # Contributions (%) des variables aux axes 1 et 2
 c1 <- fviz_contrib(resultat_acp, choice = "var", axes = 1, ggtheme = theme_rapport) + ggtitle("Axe 1")
 c2 <- fviz_contrib(resultat_acp, choice = "var", axes = 2, ggtheme = theme_rapport) + ggtitle("Axe 2")
-c1 + c2
+ggpubr::ggarrange(c1, c2, ncol = 2)
 ```
 
 ```{r}
@@ -848,14 +850,14 @@ fviz_pca_biplot(resultat_acp,
 ```{r}
 #| echo: false
 set.seed(9)
-FDA_data <- covtype[, c(topographic_vars_names, "Cover_Type"), with = FALSE] %>%
+FDA_data <- covtype[, c(topographic_vars, "Cover_Type"), with = FALSE] %>%
   as.data.frame() %>%
   dplyr::mutate(Cover_Type = factor(Cover_Type)) %>%
   dplyr::group_by(Cover_Type) %>%
   dplyr::slice_sample(n = 100) %>%
   dplyr::ungroup()
 
-vars_fda <- topographic_vars_names
+vars_fda <- topographic_vars
 X   <- as.data.frame(FDA_data[, vars_fda])
 grp <- FDA_data$Cover_Type
 n <- nrow(X); g <- nlevels(grp)
@@ -984,7 +986,7 @@ Enfin, nous avons développé et appliqué quatre modèles de classification (m�
 ## Protocole d’échantillonnage et standardisation
 Pour notre analyse, nous avons décidé de créer **20 sous-échantillons** à partir du jeu de données initial (@sec-creation-subset). Chaque sous-échantillon comprend un **jeu d'entraînement** de 2 000 observations par type de couverture forestière (*Cover_Type*), soit 14 000 observations au total, ainsi qu'un **jeu de test** constitué d'environ 27,2 % des observations initiales de chaque classe, sélectionnées parmi celles non retenues pour l'entraînement. Ce choix permet de **préserver approximativement les proportions initiales des différentes classes** dans le jeu de test.
 
-Les variables topographiques des deux jeux de données ont ensuite été standardisées à partir de la moyenne et de l'écart-type calculés uniquement sur le jeu d'entraînement, afin d'éviter toute fuite d'information {@sec-standarisation-variables}.
+Les variables topographiques des deux jeux de données ont ensuite été standardisées à partir de la moyenne et de l'écart-type calculés uniquement sur le jeu d'entraînement, afin d'éviter toute fuite d'information (@sec-standarisation-variables).
 
 Enfin, nous avons étudié le **chevauchement entre les vingt sous-échantillons** afin d'évaluer la réutilisation des mêmes observations et ses implications pour l'interprétation des résultats, avant de procéder à la modélisation (@sec-chauvauchement-20subset).
 
@@ -2987,8 +2989,6 @@ ggplot(resume_global_4, aes(metric, moyenne, fill = algo)) +
 # Discussion {#sec-discussion}
 Les résultats précédents nous montrent le jeux de données, et décrivent les performances des quatre algorithmes. Cette discussion examine **leurs implications**, les **hypothèses écologiques** susceptibles d'éclairer les confusions observées et les **limites du protocole d'évaluation**.
 
-## Analyse exploratoire
-[ADD TEXT]
 ## Comparaison des modèles et fiabilité par classe
 
 Random Forest présente le meilleur F1-score macro moyen dans les configurations testées, suivi de XGBoost, du LASSO et du Ridge (@sec-performances-moyenne-title). Ce classement suggère que les approches arborées captent mieux certaines relations non linéaires et interactions entre les variables cartographiques et la couverture forestière. 
