@@ -1151,19 +1151,37 @@ overlap_resume <- overlap_by_class %>%
 
 ```{r}
 #| label: fig-overlap-subsets
-#| fig-cap: "Chevauchement des sous-échantillons par classe."
+#| fig-cap: "Chevauchement des sous-échantillons par classe : part commune du jeu d'entraînement (diagonale = 100 %). La couleur remplace les étiquettes numériques pour éviter leur chevauchement."
 #| echo: false
-#| output: true
-ggplot(
-  overlap_by_class,
-  aes(dataset1, dataset2, fill = shared_ids)
-) +
-  geom_tile() +
-  geom_text(aes(label = shared_ids), size = taille_cellules) +
-  facet_wrap(~ Cover_Type, labeller = ggplot2::as_labeller(cover_labels_courts)) +
-  labs(x = NULL, y = NULL, fill = "Shared row_ids") +
+#| fig-width: 14
+#| fig-height: 10
+#| fig-dpi: 150
+
+# Matrice intégrale : chaque paire est représentée par une case.
+# L'échelle est identique entre les sept classes (0 à 100 % des 2 000 lignes du train).
+overlap_visu <- overlap_by_class %>%
+  dplyr::mutate(
+    proportion_commune = shared_ids / n.samples,
+    numero1 = as.integer(dataset1),
+    numero2 = as.integer(dataset2)
+  )
+
+ggplot(overlap_visu, aes(x = numero1, y = numero2, fill = proportion_commune)) +
+  geom_tile(color = "white", linewidth = 0.12) +
+  facet_wrap(~ Cover_Type, ncol = 2,
+             labeller = ggplot2::as_labeller(cover_labels_courts)) +
+  scale_x_continuous(breaks = c(1, 5, 10, 15, 20), expand = c(0, 0)) +
+  scale_y_reverse(breaks = c(1, 5, 10, 15, 20), expand = c(0, 0)) +
+  scale_fill_gradient(low = "#f7fbff", high = couleur_matrice,
+                      limits = c(0, 1), labels = scales::label_percent(accuracy = 1)) +
+  coord_fixed() +
+  labs(x = "Sous-échantillon d'entraînement", y = "Sous-échantillon d'entraînement",
+       fill = "Part commune") +
   theme_rapport +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  theme(panel.grid = element_blank(),
+        axis.text = element_text(size = taille_axes_denses),
+        strip.text = element_text(size = taille_axes_denses),
+        legend.position = "bottom")
 ```
 
 Le recouvrement est surtout élevé pour les classes 4 et 5 : `r overlap_resume$moyenne[overlap_resume$Cover_Type == 4]` et `r overlap_resume$moyenne[overlap_resume$Cover_Type == 5]` observations communes en moyenne (respectivement `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 4]` % et `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 5]` % des `r n.samples` observations du train). Leurs effectifs initiaux plus faibles favorisent la réutilisation des mêmes observations. Les vingt tirages ne sont donc pas indépendants ; les écarts-types décrivent seulement leur variabilité observée.
@@ -1250,6 +1268,29 @@ Pour cette analyse, nous avons décidé de comparer deux modèles linéaires ré
 
 Dans un premier temps, nous avons choisis les métriques pour évaluer les modéles (@sec-choix-metrique). Puis nous avons développé des fonctions communes aux quatre modèles (@sec-fonction-communes), ainsi que des fonctions spécifiques à chaque algorithme (@sec-fonction-lasso, @sec-fonction-ridge, @sec-fonction-rf, @sec-fonction-xg). Chaque modèle a ensuite été testé sur un jeu de données réduit (baseline) afin de vérifier le bon fonctionnement des procédures d'ajustement et de prédiction (@sec-test-baseline-lasso, @sec-test-baseline-ridge, @sec-test-baseline-rf, @sec-test-baseline-xg), avant d'être appliqué aux 20 sous-échantillons selon un protocole commun (@sec-20-subset-excution-lasso, @sec-20-subset-excution-ridge, @sec-20-subset-excution-rf, @sec-20-subset-excution-xg).
 
+### Tableau récapitulatif des hyperparamètres {#sec-recap-hyperparametres}
+
+Le tableau @tbl-hyperparametres présente les configurations définies dans le code des quatre modèles. Les valeurs dites « par défaut » ne correspondent pas à une optimisation systématique.
+
+```{r}
+#| label: tbl-hyperparametres
+#| tbl-cap: "Paramètres utilisés pour les quatre méthodes de classification."
+#| echo: false
+parametres_modeles <- data.frame(
+  Modèle = c("LASSO", "Ridge", "Random Forest", "XGBoost"),
+  Algorithme = c("glmnet multinomial", "glmnet multinomial", "ranger (Gini)", "xgboost"),
+  Paramètres = c(
+    "alpha = 1 (L1) ; lambda.min / lambda.1se par CV ; maxit = 1 000 000",
+    "alpha = 0 (L2) ; lambda.min / lambda.1se par CV ; maxit = 1 000 000",
+    "500 arbres ; mtry et min.node.size : valeurs par défaut de ranger ; pas de tuning",
+    "15 itérations ; max_depth = 6 ; eta = 0,3 ; min_child_weight = 1 ; gamma = 0 ; subsample = 1"
+  ),
+  stringsAsFactors = FALSE,
+  check.names = FALSE
+)
+knitr::kable(parametres_modeles, format = "html", escape = TRUE)
+```
+
 ### Choix des métriques {#sec-choix-metrique}
 Les jeux d’entraînement sont équilibrés, tandis que les jeux de test conservent la distribution naturelle des classes: cette différence est a prendre en compte lors des choix et type de métriques.
 
@@ -1277,7 +1318,7 @@ Les classes prédites sont évaluées par `r paste(class_metrics, collapse = ", 
 
 ### Fonctions communes aux modèles {#sec-fonction-communes}
 Création des fonctions communes pour réaliser les prédictions des modéles.
-
+::: {.callout-note collapse="true" title="Fonctions communes"}
 ```{r}
 # ---------- Évaluation d'un modèle ----------
 # pred_proba : matrice n x K, ou tableau n x K x 1 (sortie de predict.glmnet)
@@ -1347,6 +1388,7 @@ kappa_label <- function(k) {
   )
 }
 ```
+:::
 
 ### LASSO
 Le LASSO multinomial (`glmnet`, `alpha = 1`) applique une pénalisation L1 susceptible d’annuler certains coefficients et de sélectionner des variables. Le paramètre de régularisation `lambda` est choisi par validation croisée avec `cv.glmnet` ; les prédictions sont calculées pour `lambda.min` et `lambda.1se`.
@@ -1633,7 +1675,7 @@ lasso_summary_time <- data.frame(
 ### Ridge
 Le Ridge multinomial (`glmnet`, `alpha = 0`) utilise la même procédure de validation croisée et les mêmes découpages train/test que le LASSO. Sa pénalisation L2 réduit les coefficients sans réaliser de sélection automatique de variables ; les prédictions utilisent également `lambda.min` et `lambda.1se`.
 
-
+::: {.callout-note collapse="true" title="Fonctions du modèle"}
 #### Fonctions du modèle {#sec-fonction-ridge}
 ```{r}
 # Empreinte de TOUT ce qui définit le modèle : données, prédicteurs, seed,
@@ -1795,6 +1837,7 @@ ridge_same_model <- function(a, b, tol = 1e-8, verbose = TRUE) {
   all(checks)
 }
 ```
+:::
 
 ::: {.callout-note collapse="true" title="Exécution et prédictions — baseline et 20 sous-échantillons"}
 
@@ -2467,6 +2510,47 @@ Les résultats reposent sur les **20 mêmes couples entraînement/test** pour le
 
 La présentation suit quatre étapes : stabilité entre répétitions (@sec-stabilite-performances-title), rappel, précision et F1-score par classe (@sec-performances-par-classe), discrimination par les courbes ROC et l'AUC (@sec-courbes-roc-auc-title), puis comparaison des scores moyens (@sec-performances-moyenne-title). **Les causes possibles, les limites et la portée de ces résultats sont discutées séparément dans la section Discussion** (@sec-discussion) **.**
 
+## Coût computationnel des modèles {#sec-cout-computationnel}
+
+Le temps d'entraînement et le temps de prédiction sont relevés séparément par `system.time()` lors de chaque ajustement. Le tableau @tbl-cout-computationnel résume les durées enregistrées pour les 20 sous-échantillons. 
+
+```{r}
+#| label: tbl-cout-computationnel
+#| tbl-cap: "Coût computationnel enregistré sur 20 sous-échantillons : entraînement et prédiction, en secondes (moyenne ± écart-type)."
+#| echo: false
+
+# On utilise directement les temps stockés dans les ajustements existants.
+# Aucune réexécution ni modification des modèles n'est nécessaire.
+extraire_temps <- function(batch, nom) {
+  data.frame(
+    Modèle = nom,
+    Entraînement = vapply(batch, function(x) as.numeric(x$training_time), numeric(1)),
+    Prédiction = vapply(batch, function(x) as.numeric(x$prediction_time), numeric(1))
+  )
+}
+
+temps_modeles <- dplyr::bind_rows(
+  extraire_temps(covtype_lasso_batch, "LASSO"),
+  extraire_temps(covtype_ridge_batch, "Ridge"),
+  extraire_temps(covtype_rf_batch, "Random Forest"),
+  extraire_temps(covtype_xgb_batch, "XGBoost")
+)
+
+formater_duree <- function(x) {
+  if (all(is.na(x))) return("Non disponible")
+  sprintf("%.2f ± %.2f", mean(x, na.rm = TRUE), sd(x, na.rm = TRUE))
+}
+
+cout_recap <- temps_modeles %>%
+  dplyr::group_by(Modèle) %>%
+  dplyr::summarise(
+    `Entraînement (s)` = formater_duree(Entraînement),
+    `Prédiction (s)` = formater_duree(Prédiction),
+    .groups = "drop"
+  )
+knitr::kable(cout_recap, format = "html", escape = TRUE)
+```
+
 ## Analyse des modèles {#sec-analyse-modeles}
 Dans cette partie, les résultats concernant l'analyse des modèles sont révélés.
 
@@ -2840,31 +2924,98 @@ roc_4_list <- list()
 auc_4_list <- list()
 grille_fpr_4 <- seq(0, 1, length.out = 101)
 
-for (algo in names(batches_4)) {
-  for (i in seq_along(batches_4[[algo]])) {
-    fit <- batches_4[[algo]][[i]]
-    proba <- extraire_proba(fit, algo)
-    for (cl in levels(fit$true_classes)) {
-      statut <- factor(ifelse(as.character(fit$true_classes) == cl,
-                              "oui", "non"), levels = c("oui", "non"))
-      dat_roc <- data.frame(statut = statut, score = proba[, cl])
-      courbe_i <- yardstick::roc_curve(dat_roc, statut, score,
-                                        event_level = "first") %>%
-        dplyr::transmute(fpr = 1 - specificity, tpr = sensitivity) %>%
-        dplyr::group_by(fpr) %>%
-        dplyr::summarise(tpr = max(tpr), .groups = "drop") %>%
-        dplyr::arrange(fpr)
-      roc_4_list[[length(roc_4_list) + 1L]] <- data.frame(
-        algo = algo, subset = i, classe = cl, fpr = grille_fpr_4,
-        tpr = approx(courbe_i$fpr, courbe_i$tpr, xout = grille_fpr_4,
-                     rule = 2, ties = max)$y)
-      auc_4_list[[length(auc_4_list) + 1L]] <- data.frame(
-        algo = algo, subset = i, classe = cl,
-        auc = yardstick::roc_auc(dat_roc, statut, score,
-                                 event_level = "first")$.estimate)
+
+# --- Cache des résultats ROC / AUC ---
+
+roc_cache_path <- file.path("results.objects", "roc_auc_4_modeles.rds")
+
+if (file.exists(roc_cache_path)) {
+
+  # Charger les résultats déjà calculés
+  roc_cache <- readRDS(roc_cache_path)
+
+  roc_4_list <- roc_cache$roc_4_list
+  auc_4_list <- roc_cache$auc_4_list
+
+} else {
+
+  # Calcul uniquement si le fichier RDS n'existe pas
+  roc_4_list <- list()
+  auc_4_list <- list()
+
+  for (algo in names(batches_4)) {
+    for (i in seq_along(batches_4[[algo]])) {
+
+      fit <- batches_4[[algo]][[i]]
+      proba <- extraire_proba(fit, algo)
+
+      for (cl in levels(fit$true_classes)) {
+
+        statut <- factor(
+          ifelse(as.character(fit$true_classes) == cl, "oui", "non"),
+          levels = c("oui", "non")
+        )
+
+        dat_roc <- data.frame(
+          statut = statut,
+          score = proba[, cl]
+        )
+
+        courbe_i <- yardstick::roc_curve(
+          dat_roc, statut, score,
+          event_level = "first"
+        ) %>%
+          dplyr::transmute(
+            fpr = 1 - specificity,
+            tpr = sensitivity
+          ) %>%
+          dplyr::group_by(fpr) %>%
+          dplyr::summarise(
+            tpr = max(tpr),
+            .groups = "drop"
+          ) %>%
+          dplyr::arrange(fpr)
+
+        roc_4_list[[length(roc_4_list) + 1L]] <- data.frame(
+          algo = algo,
+          subset = i,
+          classe = cl,
+          fpr = grille_fpr_4,
+          tpr = approx(
+            courbe_i$fpr,
+            courbe_i$tpr,
+            xout = grille_fpr_4,
+            rule = 2,
+            ties = max
+          )$y
+        )
+
+        auc_4_list[[length(auc_4_list) + 1L]] <- data.frame(
+          algo = algo,
+          subset = i,
+          classe = cl,
+          auc = yardstick::roc_auc(
+            dat_roc, statut, score,
+            event_level = "first"
+          )$.estimate
+        )
+      }
     }
   }
+
+  # Enregistrer les résultats pour les prochaines exécutions
+  dir.create(dirname(roc_cache_path), recursive = TRUE, showWarnings = FALSE)
+
+  saveRDS(
+    list(
+      roc_4_list = roc_4_list,
+      auc_4_list = auc_4_list
+    ),
+    file = roc_cache_path
+  )
 }
+
+# --- continue ROC ---
 roc_4_all <- dplyr::bind_rows(roc_4_list)
 roc_4_resume <- roc_4_all %>%
   dplyr::group_by(algo, classe, fpr) %>%
@@ -2874,69 +3025,104 @@ auc_4_resume <- dplyr::bind_rows(auc_4_list) %>%
   dplyr::summarise(auc_moyenne = mean(auc, na.rm = TRUE),
                    auc_sd = sd(auc, na.rm = TRUE), .groups = "drop")
 
+cover_labels_roc <- c(
+  "1" = "1-Sapin",
+  "2" = "2-Pin tordu",
+  "3" = "3-Ponderosa",
+  "4" = "4-Peuplier",
+  "5" = "5-Tremble",
+  "6" = "6-Douglas",
+  "7" = "7-Rabougris"
+)
+
 tracer_roc <- function(algo_choisi) {
 
   auc_labels <- auc_4_resume %>%
     dplyr::filter(algo == algo_choisi) %>%
     dplyr::mutate(
-      label = paste0(
-        "AUC = ", sprintf("%.3f", auc_moyenne),
-        "\n± ", sprintf("%.3f", auc_sd)
-      ),
-      x = 0.62,
-      y = 0.18
+      label = sprintf("AUC %.3f\n± %.3f", auc_moyenne, auc_sd),
+      x = 0.55,
+      y = 0.12
     )
 
   ggplot() +
     geom_line(
       data = dplyr::filter(roc_4_all, algo == algo_choisi),
       aes(fpr, tpr, group = interaction(classe, subset)),
-      color = "grey65",
-      alpha = 0.18
+      color = "grey75",
+      alpha = 0.12,
+      linewidth = 0.25
     ) +
     geom_line(
       data = dplyr::filter(roc_4_resume, algo == algo_choisi),
       aes(fpr, tpr, colour = classe),
-      linewidth = 1
+      linewidth = 0.9
     ) +
     geom_abline(
-      intercept = 0,
-      slope = 1,
+      intercept = 0, slope = 1,
       linetype = "dashed",
-      color = couleur_hasard
+      color = "firebrick",
+      linewidth = 0.5
     ) +
     geom_label(
       data = auc_labels,
       aes(x = x, y = y, label = label),
       inherit.aes = FALSE,
-      size = taille_cellules,
-      label.size = 0.2
+      size = 2.3,
+      label.size = 0.15,
+      fill = "white"
     ) +
-    facet_wrap(~ classe, labeller = ggplot2::as_labeller(cover_labels_courts)) +
-    coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
+    facet_wrap(
+      ~ classe,
+      ncol = 2,
+      labeller = ggplot2::as_labeller(cover_labels_roc)
+    ) +
+    scale_x_continuous(
+      breaks = c(0, 0.5, 1),
+      labels = c("0", "0.5", "1")
+    ) +
+    scale_y_continuous(
+      breaks = c(0, 0.5, 1),
+      labels = c("0", "0.5", "1")
+    ) +
+    coord_fixed(ratio = 1) +
     labs(
-      x = "Taux de faux positifs (1 - spécificité)",
-      y = "Taux de vrais positifs (sensibilité)",
+      x = "Taux de faux positifs",
+      y = "Sensibilité",
       subtitle = algo_choisi,
-      caption = "Gris : 20 tests ; couleur : moyenne par classe ; rouge : hasard."
+      caption = "1=Sapin, 2=Pin tordu, 3=Ponderosa, 4=Peuplier, 5=Tremble, 6=Douglas, 7=Rabougris"
     ) +
     scale_colour_manual(values = couleurs_cover, guide = "none") +
-    theme_rapport
+    theme_rapport +
+    theme(
+      strip.text = element_text(size = 8, face = "bold"),
+      axis.text = element_text(size = 7),
+      axis.title = element_text(size = 9),
+      plot.subtitle = element_text(size = 12, face = "bold"),
+      plot.caption = element_text(size = 7),
+      panel.spacing = grid::unit(0.8, "lines")
+    )
 }
 ```
 
-**Description par modèle.** La @fig-roc-4-modeles-grille présente les AUC moyennes par classe :
+**Description par modèle.** 
 
-- **LASSO :** les classes 4 (AUC 0,996) et 6 (0,985) sont bien discriminées ; les classes 1 (0,831) et 2 (0,796) restent les plus difficiles.
-- **Ridge :** les AUC sont inférieures à celles du LASSO pour les sept classes, notamment les classes 1 (0,780) et 2 (0,740).
-- **Random Forest :** il obtient les meilleures AUC globales (0,999 pour la classe 4) ; même les classes 1 et 2 atteignent 0,882 et 0,860. Les écarts-types ne dépassent pas 0,003.
-- **XGBoost :** proche du Random Forest, mais légèrement inférieur, notamment pour la classe 2 (0,831 contre 0,860) et la classe 5 (0,969 contre 0,984).
+- **LASSO** (@fig-roc-4-modeles-grille-1): les classes 4 (AUC 0,996) et 6 (0,985) sont bien discriminées ; les classes 1 (0,831) et 2 (0,796) restent les plus difficiles.
+- **Ridge** (@fig-roc-4-modeles-grille-2):  les AUC sont inférieures à celles du LASSO pour les sept classes, notamment les classes 1 (0,780) et 2 (0,740).
+- **Random Forest** (@fig-roc-4-modeles-grille-3):  il obtient les meilleures AUC globales (0,999 pour la classe 4) ; même les classes 1 et 2 atteignent 0,882 et 0,860. Les écarts-types ne dépassent pas 0,003.
+- **XGBoost ** (@fig-roc-4-modeles-grille-4):  proche du Random Forest, mais légèrement inférieur, notamment pour la classe 2 (0,831 contre 0,860) et la classe 5 (0,969 contre 0,984).
+
 
 ```{r}
 #| label: fig-roc-4-modeles-grille
-#| fig-dpi: 120
-#| fig-cap: "Courbes ROC one-vs-rest : LASSO, Ridge, Random Forest et XGBoost."
+#| fig-cap: "Courbes ROC one-vs-rest des quatre modèles."
+#| fig-subcap:
+#|   - "LASSO"
+#|   - "Ridge"
+#|   - "Random Forest"
+#|   - "XGBoost"
 #| layout-ncol: 2
+#| fig-dpi: 120
 #| fig-width: 7
 #| fig-height: 6
 #| echo: false
@@ -3002,7 +3188,7 @@ Le **décalage entre rappel et précision** est central pour apprécier la fiabi
 
 Les courbes ROC apportent une information complémentaire (@sec-courbes-roc-auc-title). Une AUC élevée indique une bonne capacité à classer une observation de la classe considérée devant une observation des autres classes, **sans garantir** une bonne précision des prédictions au seuil de classification retenu ni une bonne calibration des probabilités. Il n'est donc pas contradictoire d'observer une AUC élevée et un F1-score plus faible pour une même classe.
 
-## Hypothèses écologiques sur les confusions  {#discussion-explication-ecologique}
+## Hypothèses écologiques sur les confusions  {#sec-discussion-explication-ecologique}
 
 Les confusions récurrentes entre les **classes 1 et 2 (Épicéa/Sapin et Pin tordu)**, ainsi qu'entre les **classes 3 et 6 (Pin ponderosa et Douglas)**, pourraient s'expliquer par plusieurs facteurs écologiques et méthodologiques.
 
@@ -3012,22 +3198,18 @@ Deuxièmement, le protocole d'échantillonnage pour créer les subsets pourrait 
 
 À l'inverse, les classes moins nombreuses, notamment les **classes 4 (Peuplier/Saule) et 5 (Tremble)**, sont échantillonnées proportionnellement beaucoup plus fortement. Cette différence de représentation pourrait contribuer aux variations de rappel et de précision entre les classes. Elle ne permet toutefois pas, à elle seule, d'expliquer les confusions observées, qui peuvent également dépendre des caractéristiques écologiques des formations et des propriétés propres à chaque algorithme.
 
-Ainsi, les erreurs de classification pourraient résulter d'une combinaison entre le chevauchement écologique des classes et les effets du protocole d'échantillonnage. Des analyses complémentaires seraient nécessaires pour déterminer l'importance relative de ces deux mécanismes.
-
-
-
 ## Limites méthodologiques et portée des résultats
 
 Les modèles ont été comparés sur les mêmes découpages train/test, ce qui garantit des conditions d'évaluation comparables. Cependant, les vingt tirages réutilisent une partie des mêmes observations, particulièrement dans les classes les moins représentées (@sec-chauvauchement-20subset). Cela est a prendre en compte.
 
-Le choix d'un entraînement équilibré de 2 000 observations par classe, malgré le déséquilibre initial du jeu de données, peut influencer les performances par classe. Les implications de ce choix sur les confusions observées sont discutées dans @discussion-explication-ecologique.
+Le choix d'un entraînement équilibré de 2 000 observations par classe, malgré le déséquilibre initial du jeu de données, peut influencer les performances par classe. Les implications de ce choix sur les confusions observées sont discutées dans @sec-discussion-explication-ecologique.
 
 Enfin, le LASSO et le Ridge sélectionnent leur pénalisation par validation croisée, tandis que Random Forest et XGBoost utilisent des configurations fixes, sans optimisation de leurs hyperparamètres. Random Forest doit ainsi être considéré comme le modèle ayant obtenu le meilleur F1-score macro dans les conditions de cette étude, sans exclure la possibilité d'améliorer davantage ses performances du XGboost.
 
 # Conclusion
 Les variables cartographiques permettent de prédire les types de couverture forestière, mais leur capacité discriminante varie selon les classes. La confusions entre certaines classes pourrait avoir une origine écologique, mais aussi méthodologique. Finalement, les modèles arborés obtiennent les meilleurs performances globales par rapport aux méthodes linéaires régularisés.
 
-## Perspectives
+# Perspectives
 Les modèles arborés, Random Forest et XGBoost, ayant obtenu les meilleures performances dans cette étude, une perspective serait de réaliser une optimisation systématique de leurs hyperparamètres (*tuning*). Cette démarche permettrait notamment d'évaluer si des ajustements du nombre d'arbres, de leur profondeur ou des paramètres de régularisation peuvent améliorer les performances prédictives, en particulier pour les classes les plus difficiles à distinguer.
 
 Il pourrait être intéressant d'évaluer l'importance des variables explicatives dans chacun des modèles. Bien que cette étude n'ait pas eu pour objectif de réduire le nombre de variables utilisées, ce qui explique l'absence d'une analyse approfondie de leur sélection, une telle démarche pourrait contribuer à mieux comprendre les facteurs environnementaux influençant la répartition des différents types de couverture forestière. Cependant, la plupart des modèles ont conservé la quasi-totalité des variables disponibles, ce qui pourrait rendre leur interprétation complexe (plus de 40).
