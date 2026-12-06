@@ -656,9 +656,13 @@ Les variables sont réparties en quatre groupes :
 - `Cover_Type`, la variable à expliquer.
 
 ### Variable binaire : soil_vars
-[NEED TO ADD TEXT]
+
+La distribution des observations entre Cover_type varie fortement entre les colonnes de Soil_type. Les types de couverts 1 et 2 sont majoritaires pour plus de la moitié des colonnes de Soil_type (26/40 ; @fig-soilvars). Les Cover_type 4 et 5 sont systématiquement sous représentés tandis que 6 et 3 sont majoriatires dans certaines colonnes. Enfin, les colonnes de Soil_type 7, 15 et 37 sont les seules à être dominé exclusivement par un type de couvert, respectivement le 2, 6 et le 7. La colonne 21 est presque exclusivement dominée par le couvert 1. Globalement, le graphique montre que les observations sont fortement déséquilibrés entre les Cover_type selon les colonnes de Soil_type, ce qui souligne une dépendance marquée entre ces variables et un fort potentiel prédictif. 
 
 ```{r}
+#| label: fig-soilvars
+#| fig-cap: "Distribution du Cover_type selon les colonnes de Soil_Type"
+
 covtype_simple <- copy(covtype)
 #ncol(covtype)
 #ncol(covtype_simple)
@@ -685,25 +689,33 @@ ggplot(covtype_simple, aes(x = Soil_Type, fill = Cover_Type)) +
 ```
 
 ### Variable binaire : Wilderness_Area
-[NEED TO ADD TEXT]
-
 ```{r}
-# Copie d'affichage : ne modifie pas la réponse utilisée dans les modèles.
-covtype_mosaic <- as.data.frame(covtype)
-covtype_mosaic$Cover_Type <- factor(covtype_mosaic$Cover_Type,
-                                    levels = names(cover_labels),
-                                    labels = unname(cover_labels))
-# Mosaic plot pour chaque Area
-mosaic(~ Cover_Type + Wilderness_Area_1, data = covtype_mosaic)
-mosaic(~ Wilderness_Area_2 + Cover_Type, data = covtype_mosaic)
-mosaic(~ Wilderness_Area_3 + Cover_Type, data = covtype_mosaic)
-mosaic(~ Wilderness_Area_4 + Cover_Type, data = covtype_mosaic)
+#| label: fig-mosaic-area
+#| fig-cap: "Distribution du Cover_type selon les Wilderness_Area"
+#| fig-subcap:
+#|   - "Wilderness_Area_1"
+#|   - "Wilderness_Area_2"
+#|   - "Wilderness_Area_3"
+#|   - "Wilderness_Area_4"
+#| layout-ncol: 2
+mosaic(~ Cover_Type + Wilderness_Area_1, data = covtype)
+mosaic(~ Cover_Type + Wilderness_Area_2, data = covtype)
+mosaic(~ Cover_Type + Wilderness_Area_3, data = covtype)
+mosaic(~ Cover_Type + Wilderness_Area_4, data = covtype)
 ```
 
-### Variables topographiques : distributions et corrélations
-[NEED TO ADD TEXT]
+Les Cover_type 1 et 2 représentent plus de la moitié des observations de présences/abences en ce qui concerne la variable Wilderness_area1 (@fig-mosaic-area-1). Les autres Cover_type sont bien moins représentés et trois d'entre eux présentent un nombre très faible ou nul de valeurs de présence (3, 4, 6). Les Cover_type 5 et 7 présentent une majorité de valeurs de présences. Enfin, le ratio est plus équilibré pour 1 et 2 dont le nombre présences est quasiment égal au nombre d'absences proportionnellement.
 
+Comme pour la première aire sauvage, les Cover_type 1 et 2 sont surreprésentés comparé aux autres avec plus de la moitié des observations pour Wilderness_area2 (@fig-mosaic-area-2). Les cover_type 3, 4, 5, 6, et 7 présentent très peu voir pas présences, le ratio est fortement déséquilibré. De même, que pour Wilderness_area1, les Cover_type 1 et 2 ont un ratio de présences/absences équilibré.
+
+La distribution des observations entre les Cover_type reste la même que pour Wilderness_area1 et Wilderness_area2 (@fig-mosaic-area-3). Néanmoins, les ratios de présences/absences sont plus équilibrés pour les derniers couverts, excepté pour le 4 qui présente pas ou très peu de présences. 5 et 7 sont les seuls Cover_type à avoir un ratio en faveur des présences.
+
+Les observations sont réparties comme pour les précédents Cover_type (@fig-mosaic-area-4). Pour cette dernière modalité de Wilderness_area, les ratios sont très déséquilibrés en faveur des absences pour 1, 2, 5 et 7. D'autre part, le Cover_type 4 présente quant à lui un large déséquilibre en faveur des présences. Les couverts 3 et 6 sont plutôt équilibrés avec légèrement davantage de présence.
+
+### Variables topographiques : distributions et corrélations
 ```{r}
+#| label: fig-hist-topo
+#| fig-cap: "Distribution des variables topographiques"
 covtype %>%
   dplyr::select(all_of(topographic_vars)) %>%
   tidyr::pivot_longer(cols = everything(), names_to = "Variable", values_to = "Valeur") %>%
@@ -718,16 +730,15 @@ covtype %>%
     panel.spacing = unit(1, "lines")
   ) +
   labs(
-    title = "Distribution des variables topographiques",
     x = "Valeur",
     y = "Effectif"
   )
 ```
 
 ```{r}
+#| output: false
 topo_recap <- psych::describe(covtype[, topographic_vars, with = FALSE])
 topo.flt_recap <- topo_recap[, c("mean", "sd", "median", "min", "max", "se", "kurtosis")]
-print(topo.flt_recap)
 ```
 
 ```{r}
@@ -735,135 +746,210 @@ topo_cor <- cor(covtype[, topographic_vars, with = FALSE], method = "spearman")
 #corrplot::corrplot(topo_cor)
 ```
 
+La distribution pour chaque variable topographique (@fig-hist-topo) varie nettement. A l’exception de la variable “Orientation” qui présente une distribution bimodale, la totalité des distributions sont unimodales. Parmi ces dernières, les variables “Ombrage 9h”, “Ombrage midi” et “Elevation” ont une distribution asymétrique à gauche. A l’inverse, “Dist. points de feu”, “Dist. hydro. horiz.”, “Dist.routes”, “Pente” et “Dist. hydro.vert” ont une distribution asymétrique à droite. Seule “Ombrage 15 h” est associée à une distribution symétrique. Aucune variable n’est donc clairement normale mais cela n’impact pas la construction des modèles RF et XGBoost qui s’en affranchissent. En revanche, l’hétérogénéité des échelles confirme la nécessité de la standardisation, notamment pour les méthodes Lasso et Ridge. 
+
+
 ### Analyses multivariées : ACP et AFD
-[NEED TO ADD TEXT]
+
+#### ACP
+
+::: {.callout-note collapse="true" title="Détails de l'ACP : valeurs propres, éboulis, contributions, cos²"}
 
 ```{r}
-#| label: fig-pca-varplot
-#| fig-cap: "ACP : cercle des corrélations."
 #| echo: false
-### Analyses multivariées préalables : ACP sur les variables topographiques
-
-topographic_vars_names <- names(covtype)[1:10]
-
+# Échantillonnage unique (100 individus par type de couverture)
 set.seed(9)
-PCA_topo_vars <- covtype[, c(topographic_vars_names, "Cover_Type"), with = FALSE] %>%
+echant_topo <- covtype[, c(topographic_vars_names, "Cover_Type"), with = FALSE] %>%
   as.data.frame() %>%
   dplyr::group_by(Cover_Type) %>%
   dplyr::slice_sample(n = 100) %>%
-  dplyr::ungroup() %>%
-  dplyr::select(-Cover_Type)
+  dplyr::ungroup()
+
+PCA_topo_vars <- echant_topo %>% dplyr::select(-Cover_Type)
 colnames(PCA_topo_vars) <- unname(variable_labels[colnames(PCA_topo_vars)])
 
-# ACP
+groupes_acp <- factor(echant_topo$Cover_Type,
+                      levels = names(cover_labels),
+                      labels = unname(cover_labels))
+
 resultat_acp <- PCA(PCA_topo_vars, scale.unit = TRUE, graph = FALSE)
 
-# Graphique ACP
-p_var <- fviz_pca_var(resultat_acp,
-                      col.var = "contrib",
-                      gradient.cols = couleurs_contribution, ggtheme = theme_rapport,
-                      repel = TRUE) +
-  ggtitle("")
-p_var
+# Valeurs propres, variance expliquée, critères de choix des axes
+eig <- as.data.frame(resultat_acp$eig)
+colnames(eig) <- c("Valeur propre", "Variance (%)", "Variance cumulée (%)")
+p <- nrow(eig)
+eig$`Bâton brisé (%)` <- sapply(1:p, function(k) 100 * sum(1 / (k:p)) / p)
+eig$`Retenu (Kaiser)` <- ifelse(eig$`Valeur propre` > 1, "oui", "non")
+eig$`Retenu (bâton brisé)` <- ifelse(eig$`Variance (%)` > eig$`Bâton brisé (%)`, "oui", "non")
+tab_eig <- cbind(Axe = paste0("Dim.", 1:p), round(eig[, 1:4], 2), eig[, 5:6])
+print(tab_eig, row.names = FALSE)
 ```
+
+```{r}
+#| echo: false
+#| fig-height: 3.5
+# Éboulis
+fviz_eig(resultat_acp, addlabels = TRUE, ncp = 10, ggtheme = theme_rapport) +
+  geom_hline(yintercept = 100 / ncol(PCA_topo_vars), linetype = "dashed") +
+  ggtitle("")
+```
+
+```{r}
+#| echo: false
+#| fig-height: 3.5
+# Contributions (%) des variables aux axes 1 et 2
+c1 <- fviz_contrib(resultat_acp, choice = "var", axes = 1, ggtheme = theme_rapport) + ggtitle("Axe 1")
+c2 <- fviz_contrib(resultat_acp, choice = "var", axes = 2, ggtheme = theme_rapport) + ggtitle("Axe 2")
+c1 + c2
+```
+
+```{r}
+#| echo: false
+# Tableau variables : corrélations, contributions, cos²
+tab_var <- data.frame(
+  Variable            = rownames(resultat_acp$var$coord),
+  `Corr. Dim1`        = resultat_acp$var$cor[, 1],
+  `Contrib. Dim1 (%)` = resultat_acp$var$contrib[, 1],
+  `cos² Dim1`         = resultat_acp$var$cos2[, 1],
+  `Corr. Dim2`        = resultat_acp$var$cor[, 2],
+  `Contrib. Dim2 (%)` = resultat_acp$var$contrib[, 2],
+  `cos² Dim2`         = resultat_acp$var$cos2[, 2],
+  `cos² plan 1-2`     = rowSums(resultat_acp$var$cos2[, 1:2]),
+  check.names = FALSE
+)
+print(tab_var %>% mutate(across(where(is.numeric), ~ round(.x, 2))), row.names = FALSE)
+```
+
+:::
+
+Les deux premiers axes de l'ACP expliquent 51,6 % de la variance totale (28,5 % pour Dim1 et 23,1 % pour Dim2), ainsi le plan factoriel ne résume qu'une partie de l'information (@fig-pca-biplot). Le premiere axe est principalement associé aux variables " Ombrage 15h” et “Ombrage midi” tandis que l’axe 2 est construit par “Ombrage 9h” et orientation majoritairement. 
+De manière globale les différents groupes se recouvrent assez largement cependant quelques tendances peuvent être décrites (@fig-pca-biplot). Le type de couvert “Krummholz” semble davantage associé à la partie haute de l’axe 2 que les autres types et donc expliqué en partie par “Ombrage 9h”. On observe aussi que les arbres “Douglas” occupent plutôt le bas du plan expliqué par la variable “Orientation”. Les peupliers/saules sont davantage associés à la variable “Pente”. Les autres types de couverts se superposent au milieu du plan, ce qui appuie le fait que les variables topographiques seules ne suffisent pas à discriminer les couverts forestiers. Cela justifie en partie l’approche de l’analyse factorielle discriminante qui cherche explicitement les axes séparant les types de couverts. 
+ 
 
 ```{r}
 #| label: fig-pca-biplot
 #| fig-cap: "ACP : projection des individus et des variables."
 #| echo: false
-set.seed(9)
-PCA_topo_vars_sup <- covtype[, c(topographic_vars_names, "Cover_Type"), with = FALSE] %>%
-  as.data.frame() %>%
-  dplyr::group_by(Cover_Type) %>%
-  dplyr::slice_sample(n = 100) %>%
-  dplyr::ungroup() %>%
-  dplyr::select(Cover_Type)
-
-p_biplot <- fviz_pca_biplot(resultat_acp,
-                            habillage = factor(PCA_topo_vars_sup$Cover_Type,
-                                               levels = names(cover_labels),
-                                               labels = unname(cover_labels)),
-                            geom.ind = "point",
-                            palette = unname(couleurs_cover), ggtheme = theme_rapport,
-                            repel = FALSE) +
+fviz_pca_biplot(resultat_acp,
+                habillage = groupes_acp,
+                geom.ind = "point",
+                addEllipses = FALSE, ellipse.level = 0.68,
+                palette = unname(couleurs_cover),
+                col.var = "black",
+                ggtheme = theme_rapport,
+                repel = FALSE) +
   ggtitle("")
-p_biplot
 ```
 
+#### AFD
+
+::: {.callout-note collapse="true" title="Détails de l'AFD : valeurs propres, MANOVA, coefficients, validation croisée"}
+
 ```{r}
-#| label: fig-fda
-#| fig-cap: "Analyse factorielle discriminante."
 #| echo: false
 set.seed(9)
-
-FDA_data <- covtype[, c(topographic_vars, "Cover_Type"), with = FALSE] %>%
+FDA_data <- covtype[, c(topographic_vars_names, "Cover_Type"), with = FALSE] %>%
   as.data.frame() %>%
   dplyr::mutate(Cover_Type = factor(Cover_Type)) %>%
   dplyr::group_by(Cover_Type) %>%
   dplyr::slice_sample(n = 100) %>%
   dplyr::ungroup()
 
-# Réalisation de la FDA
-fda_modele <- MASS::lda(
-  Cover_Type ~ .,
-  data = FDA_data
+vars_fda <- topographic_vars_names
+X   <- as.data.frame(FDA_data[, vars_fda])
+grp <- FDA_data$Cover_Type
+n <- nrow(X); g <- nlevels(grp)
+
+fda_modele <- MASS::lda(Cover_Type ~ ., data = FDA_data)
+scores     <- predict(fda_modele)$x
+
+# Valeurs propres, % de discrimination, corrélations canoniques
+valeurs_propres <- fda_modele$svd^2
+importance_axes <- valeurs_propres / sum(valeurs_propres)
+corr_canonique  <- sqrt(valeurs_propres / (1 + valeurs_propres))
+
+tab_axes <- data.frame(
+  Fonction             = paste0("LD", seq_along(valeurs_propres)),
+  `Valeur propre`      = valeurs_propres,
+  `Discrimination (%)` = 100 * importance_axes,
+  `Cumul (%)`          = 100 * cumsum(importance_axes),
+  `Corr. canonique`    = corr_canonique,
+  check.names = FALSE
 )
+print(tab_axes %>% mutate(across(where(is.numeric), ~ round(.x, 3))), row.names = FALSE)
 
-# Projection des individus sur les axes discriminants
-projection_fda <- predict(fda_modele)$x
+# Test global : MANOVA (lambda de Wilks)
+man <- summary(manova(as.matrix(X) ~ grp), test = "Wilks")
+print(man)
+```
 
-resultats_fda <- data.frame(
-  LD1 = projection_fda[, 1],
-  LD2 = projection_fda[, 2],
-  Cover_Type = FDA_data$Cover_Type
+```{r}
+#| echo: false
+# Coefficients standardisés et structure
+W <- Reduce(`+`, lapply(split(X, grp),
+                        function(d) crossprod(scale(d, scale = FALSE)))) / (n - g)
+coef_std <- fda_modele$scaling * sqrt(diag(W))
+
+structure_fda <- cor(X, scores)
+rownames(structure_fda) <- unname(variable_labels[rownames(structure_fda)])
+
+tab_coef <- data.frame(
+  Variable        = rownames(structure_fda),
+  `Coef. std LD1` = coef_std[, 1],
+  `Corr. LD1`     = structure_fda[, 1],
+  `Coef. std LD2` = coef_std[, 2],
+  `Corr. LD2`     = structure_fda[, 2],
+  check.names = FALSE
 )
+print(tab_coef %>% mutate(across(where(is.numeric), ~ round(.x, 2))), row.names = FALSE)
+```
 
-# Pourcentage de discrimination par axe
-importance_axes <- fda_modele$svd^2
-importance_axes <- importance_axes / sum(importance_axes)
+```{r}
+#| echo: false
+# Qualité de classement : matrice de confusion en validation croisée (LOO)
+fda_cv <- MASS::lda(Cover_Type ~ ., data = FDA_data, CV = TRUE)
+conf <- table(Réel = grp, Prédit = fda_cv$class)
+print(conf)
+taux_global <- sum(diag(conf)) / sum(conf)
+cat("Taux de bien classés (validation croisée) :", round(100 * taux_global, 1),
+    "% (hasard :", round(100 / g, 1), "%)\n")
+```
 
-# Coefficients discriminants des variables topographiques
-coeff <- as.data.frame(fda_modele$scaling[, 1:2])
-coeff$Variable <- unname(variable_labels[rownames(coeff)])
-colnames(coeff)[1:2] <- c("LD1", "LD2")
+:::
 
-# Mise à l'échelle des flèches
-facteur <- min(
-  diff(range(resultats_fda$LD1)) / diff(range(coeff$LD1)),
-  diff(range(resultats_fda$LD2)) / diff(range(coeff$LD2))
-)
+Les types de couverts diffèrent significativement par leurs moyennes sur les variables topographiques (test MANOVA : lambda de Wilks = 0,07 ; p < 2,2e-16). Le premier axe décrit presque entièrement l’information avec un coefficient de contribution de 94.4% contre 3.3% pour le deuxième axe (@fig-fda). La variable associée à cet axe est “Élévation”. Elle discrimine les types de couverts qui sont ordonnés le long de cet axe 1. Ainsi, les couverts sont distribués le long d’un gradient d’altitude avec les peupliers/saules à la base et les “Krummholz” au pic. Des recouvrements subsistent mais la séparations des types de couverts est plus nette que pour l’ACP ce qui confirme l’importance de compléter l’ACP par cette approche. 
 
-# Graphique
-p_fda <- ggplot() +
-  geom_point(
-    data = resultats_fda,
-    aes(x = LD1, y = LD2, color = Cover_Type),
-    alpha = 0.6,
-    size = 1.5
-  ) +
-  geom_segment(
-    data = coeff,
-    aes(x = 0, y = 0, xend = LD1 * facteur, yend = LD2 * facteur),
-    arrow = arrow(length = grid::unit(0.2, "cm")),
-    color = "black"
-  ) +
-  geom_text(
-    data = coeff,
-    aes(x = LD1 * facteur, y = LD2 * facteur, label = Variable),
-    color = "black",
-    size = taille_annotations,
-    check_overlap = TRUE
-  ) +
-  labs(
-    title = "",
-    x = paste0("LD1 (", round(importance_axes[1] * 100, 1), " %)"),
-    y = paste0("LD2 (", round(importance_axes[2] * 100, 1), " %)"),
-    color = "Cover Type"
-  ) +
+```{r}
+#| label: fig-fda
+#| fig-cap: "Analyse factorielle discriminante."
+#| echo: false
+resultats_fda <- data.frame(LD1 = scores[, 1], LD2 = scores[, 2], Cover_Type = grp)
+centroides <- aggregate(cbind(LD1, LD2) ~ Cover_Type, data = resultats_fda, FUN = mean)
+
+coeff <- data.frame(Variable = rownames(structure_fda),
+                    LD1 = structure_fda[, 1],
+                    LD2 = structure_fda[, 2])
+facteur <- 0.9 * min(max(abs(resultats_fda$LD1)) / max(abs(coeff$LD1)),
+                     max(abs(resultats_fda$LD2)) / max(abs(coeff$LD2)))
+
+ggplot() +
+  geom_point(data = resultats_fda, aes(LD1, LD2, color = Cover_Type),
+             alpha = 0.5, size = 1.5) +
+  stat_ellipse(data = resultats_fda, aes(LD1, LD2, color = Cover_Type), level = 0.68) +
+  geom_point(data = centroides, aes(LD1, LD2, color = Cover_Type),
+             size = 4, shape = 18) +
+  geom_segment(data = coeff,
+               aes(x = 0, y = 0, xend = LD1 * facteur, yend = LD2 * facteur),
+               arrow = arrow(length = grid::unit(0.2, "cm")), color = "black") +
+  geom_text(data = coeff,
+            aes(x = LD1 * facteur, y = LD2 * facteur, label = Variable),
+            color = "black", size = taille_annotations, check_overlap = TRUE) +
+  labs(title = "",
+       x = paste0("LD1 (", round(importance_axes[1] * 100, 1), " %)"),
+       y = paste0("LD2 (", round(importance_axes[2] * 100, 1), " %)"),
+       color = "Cover Type") +
   scale_colour_manual(values = couleurs_cover, labels = cover_labels) +
   theme_rapport
-
-p_fda
 ```
 
 ### Distribution de la variable cible `Cover_Type`
