@@ -47,7 +47,7 @@ Cartographier la végétation sur de vastes espaces forestiers a longtemps exig�
 
 L'objectif de ce travail est de concevoir des modèles d'apprentissage automatique (machine learning) capables d'estimer le Cover_Type à partir de ces seules données cartographiques, dans un contexte de classification multiclasse à sept catégories.
 
-Nous débuterons par une phase d'exploration des données, puis nous établirons un protocole d'évaluation pour comparer plusieurs algorithmes (régression logistique régularisée de type Lasso et Ridge, random forest et XGBoost), afin de retenir le modèle le plus pertinent.
+Nous débuterons par une phase d'exploration des données, puis nous établirons un protocole d'évaluation pour comparer plusieurs algorithmes (régression logistique régularisée de type Lasso et Ridge, Random forest et XGBoost), afin de retenir le modèle le plus pertinent.
 
 
 ## Présentation écologique des couvertures forestières
