@@ -1292,6 +1292,13 @@ Pour cette analyse, nous avons décidé de comparer deux modèles linéaires ré
 
 Dans un premier temps, nous avons choisi les métriques pour évaluer les modèles (@sec-choix-metrique). Puis nous avons développé des fonctions communes aux quatre modèles (@sec-fonction-communes), ainsi que des fonctions spécifiques à chaque algorithme (@sec-fonction-lasso, @sec-fonction-ridge, @sec-fonction-rf, @sec-fonction-xg). Chaque modèle a ensuite été testé sur un jeu de données réduit (baseline) afin de vérifier le bon fonctionnement des procédures d'ajustement et de prédiction (@sec-test-baseline-lasso, @sec-test-baseline-ridge, @sec-test-baseline-rf, @sec-test-baseline-xg), avant d'être appliqué aux 20 sous-échantillons selon un protocole commun (@sec-20-subset-excution-lasso, @sec-20-subset-excution-ridge, @sec-20-subset-excution-rf, @sec-20-subset-excution-xg).
 
+### Schéma général de la démarche de modélisation {#sec-workflow-modeles}
+Les quatre modèles suivent un protocole commun de traitement de données. Les principales différences oncernent les modalités d'ajustement des modèles pour les régression linéaires et l'utilisation d'hyperparamètres fixés pour les méthodes arborés
+
+La @fig-workflow-modeles synthétise les différentes étapes de cette démarche pour chacun des quatre algorithmes.
+
+![Schémas méthodologiques des quatre modèles de classification : LASSO (en haut à gauche), Ridge (en haut à droite), Random Forest (en bas à gauche) et XGBoost (en bas à droite). Le protocole est répété sur les 20 mêmes couples entraînement/test.](figures/workflow_modeles.jpg){#fig-workflow-modeles width="100%" fig-align="center"}
+
 ### Tableau récapitulatif des hyperparamètres {#sec-recap-hyperparametres}
 
 Le tableau @tbl-hyperparametres présente les configurations définies dans le code des quatre modèles. Les valeurs dites « par défaut » ne correspondent pas à une optimisation systématique.
