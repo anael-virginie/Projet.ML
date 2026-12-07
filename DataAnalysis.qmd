@@ -2801,6 +2801,8 @@ cm_4_resume <- dplyr::bind_rows(
 
 tracer_matrices_cote_a_cote <- function(algo_choisi) {
 
+  niveaux_classes <- names(cover_labels_courts)
+
   donnees <- cm_4_resume %>%
     dplyr::filter(as.character(algo) == algo_choisi) %>%
     dplyr::mutate(
@@ -2811,7 +2813,9 @@ tracer_matrices_cote_a_cote <- function(algo_choisi) {
           "Par classe réelle (rappel)",
           "Par classe prédite (précision)"
         )
-      )
+      ),
+      observed = factor(as.character(observed), levels = niveaux_classes),
+      predicted = factor(as.character(predicted), levels = niveaux_classes)
     )
 
   ggplot(
@@ -2839,10 +2843,13 @@ tracer_matrices_cote_a_cote <- function(algo_choisi) {
       na.value = "grey85"
     ) +
     scale_y_discrete(
-      limits = rev,
-      labels = cover_labels_courts
+      breaks = rev(niveaux_classes),
+      labels = rev(unname(cover_labels_courts))
     ) +
-    scale_x_discrete(labels = cover_labels_courts) +
+    scale_x_discrete(
+      breaks = niveaux_classes,
+      labels = niveaux_classes
+    ) +
     coord_equal() +
     labs(
       x = "Classe prédite",
@@ -2852,7 +2859,8 @@ tracer_matrices_cote_a_cote <- function(algo_choisi) {
     theme_rapport +
     theme(
       strip.text = element_text(face = "bold"),
-      axis.text = element_text(size = taille_axes_denses)
+      axis.text.x = element_text(size = taille_axes_denses, angle = 0, hjust = 0.5),
+      axis.text.y = element_text(size = taille_axes_denses)
     )
 }
 ```
