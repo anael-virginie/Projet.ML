@@ -43,7 +43,7 @@ bibliography: references.bib
 
 # Introduction
 
-Cartographier la végétation sur de vastes espaces forestiers a longtemps exigé des campagnes de terrain complexes ou des images satellites coûteuses. Trouver des alternatives reposant sur des informations cartographiques déjà disponibles constituait donc un véritable enjeu. Dans ce projet, nous exploitons un dataset créé en 1998 @misc_covertype_31 qui réunit des données topographiques et géologiques afin de prédire le type de couverture forestière (Cover_Type), autrement dit les espèces d'arbres dominantes. L'intérêt majeur de ces variables réside dans leur stabilité temporelle (le relief d'une montagne change pas du jour au lendemain!).
+Cartographier la végétation sur de vastes espaces forestiers a longtemps exigé des campagnes de terrain complexes ou des images satellites coûteuses. Trouver des alternatives reposant sur des informations cartographiques déjà disponibles constituait donc un véritable enjeu. Dans ce projet, nous exploitons un dataset créé en 1998 @misc_covertype_31 qui réunit des données topographiques et géologiques afin de prédire le type de couverture forestière (Cover_Type), autrement dit les espèces d'arbres dominantes. L'intérêt majeur de ces variables réside dans leur stabilité temporelle (le relief d'une montagne ne change pas du jour au lendemain!).
 
 L'objectif de ce travail est de concevoir des modèles d'apprentissage automatique (machine learning) capables d'estimer le Cover_Type à partir de ces seules données cartographiques, dans un contexte de classification multiclasse à sept catégories.
 
@@ -457,10 +457,10 @@ Le krummholz ne correspond pas à une espèce unique. Il peut être composé de 
 ```
 
 ## Présentation du dataset
-Pour connaitre un peu mieux le dataset, nous avons commencer par une analyse exploratoire afin d'étudier les caractéristiques des variables et la distribution des différentes classes.
+Pour connaître un peu mieux le dataset, nous avons commencé par une analyse exploratoire afin d'étudier les caractéristiques des variables et la distribution des différentes classes.
 
 ### Importation dataset
-Pour ce faire, nous avons d'abord importé et préparé le jeu de données Covertype, composé de variables cartographiques permettant de caractériser sept types de couverture forestière. L'ensemble de ces étapes de prétraitement est centralisé dans un script dédié (data-import-prepa.R), exécuté ci-dessous :
+Pour ce faire, nous avons d'abord importé et préparé le jeu de données Covertype, composé de variables cartographiques permettant de caractériser sept types de couverture forestière. L'ensemble de ces étapes de prétraitement est centralisé dans un script dédié (Data-Import-Preparation.R), exécuté ci-dessous :
 
 ```{r, echo = TRUE}
 # Data-Import-Preparation.R
@@ -659,11 +659,11 @@ Les variables sont réparties en quatre groupes :
 
 ### Variable binaire : soil_vars
 
-La distribution des observations entre Cover_type varie fortement entre les colonnes de Soil_type. Les types de couverts 1 et 2 sont majoritaires pour plus de la moitié des colonnes de Soil_type (26/40 ; @fig-soilvars). Les Cover_type 4 et 5 sont systématiquement sous représentés tandis que 6 et 3 sont majoriatires dans certaines colonnes. Enfin, les colonnes de Soil_type 7, 15 et 37 sont les seules à être dominé exclusivement par un type de couvert, respectivement le 2, 6 et le 7. La colonne 21 est presque exclusivement dominée par le couvert 1. Globalement, le graphique montre que les observations sont fortement déséquilibrés entre les Cover_type selon les colonnes de Soil_type, ce qui souligne une dépendance marquée entre ces variables et un fort potentiel prédictif. 
+La distribution des observations entre Cover_Type varie fortement entre les colonnes de Soil_type. Les types de couverts 1 et 2 sont majoritaires pour plus de la moitié des colonnes de Soil_type (26/40 ; @fig-soilvars). Les Cover_Type 4 et 5 sont systématiquement sous représentés tandis que 6 et 3 sont majoritaires dans certaines colonnes. Enfin, les colonnes de Soil_type 7, 15 et 37 sont les seules à être dominées exclusivement par un type de couvert, respectivement le 2, 6 et le 7. La colonne 21 est presque exclusivement dominée par le couvert 1. Globalement, le graphique montre que les observations sont fortement déséquilibrées entre les Cover_Type selon les colonnes de Soil_type, ce qui souligne une dépendance marquée entre ces variables et un fort potentiel prédictif. 
 
 ```{r}
 #| label: fig-soilvars
-#| fig-cap: "Distribution du Cover_type selon les colonnes de Soil_Type"
+#| fig-cap: "Distribution du Cover_Type selon les colonnes de Soil_Type"
 
 covtype_simple <- copy(covtype)
 #ncol(covtype)
@@ -692,17 +692,17 @@ ggplot(covtype_simple, aes(x = Soil_Type, fill = Cover_Type)) +
 
 ### Variable binaire : Wilderness_Area
 
-Les Cover_type 1 et 2 représentent plus de la moitié des observations de présences/abences en ce qui concerne la variable Wilderness_area1 (@fig-mosaic-area-1). Les autres Cover_type sont bien moins représentés et trois d'entre eux présentent un nombre très faible ou nul de valeurs de présence (3, 4, 6). Les Cover_type 5 et 7 présentent une majorité de valeurs de présences. Enfin, le ratio est plus équilibré pour 1 et 2 dont le nombre présences est quasiment égal au nombre d'absences proportionnellement.
+Les Cover_Type 1 et 2 représentent plus de la moitié des observations de présences/absences en ce qui concerne la variable Wilderness_Area_1 (@fig-mosaic-area-1). Les autres Cover_Type sont bien moins représentés et trois d'entre eux présentent un nombre très faible ou nul de valeurs de présence (3, 4, 6). Les Cover_Type 5 et 7 présentent une majorité de valeurs de présences. Enfin, le ratio est plus équilibré pour 1 et 2 dont le nombre présences est quasiment égal au nombre d'absences proportionnellement.
 
-Comme pour la première aire sauvage, les Cover_type 1 et 2 sont surreprésentés comparé aux autres avec plus de la moitié des observations pour Wilderness_area2 (@fig-mosaic-area-2). Les cover_type 3, 4, 5, 6, et 7 présentent très peu voir pas présences, le ratio est fortement déséquilibré. De même, que pour Wilderness_area1, les Cover_type 1 et 2 ont un ratio de présences/absences équilibré.
+Comme pour la première aire sauvage, les Cover_Type 1 et 2 sont surreprésentés comparé aux autres avec plus de la moitié des observations pour Wilderness_Area_2 (@fig-mosaic-area-2). Les cover_Type 3, 4, 5, 6, et 7 présentent très peu voire pas de présences, le ratio est fortement déséquilibré. De même que pour Wilderness_Area_1, les Cover_Type 1 et 2 ont un ratio de présences/absences équilibré.
 
-La distribution des observations entre les Cover_type reste la même que pour Wilderness_area1 et Wilderness_area2 (@fig-mosaic-area-3). Néanmoins, les ratios de présences/absences sont plus équilibrés pour les derniers couverts, excepté pour le 4 qui présente pas ou très peu de présences. 5 et 7 sont les seuls Cover_type à avoir un ratio en faveur des présences.
+La distribution des observations entre les Cover_Type reste la même que pour Wilderness_Area_1 et Wilderness_Area_2 (@fig-mosaic-area-3). Néanmoins, les ratios de présences/absences sont plus équilibrés pour les derniers couverts, excepté pour le 4 qui présente pas ou très peu de présences. 5 et 7 sont les seuls Cover_Type à avoir un ratio en faveur des présences.
 
-Les observations sont réparties comme pour les précédents Cover_type (@fig-mosaic-area-4). Pour cette dernière modalité de Wilderness_area, les ratios sont très déséquilibrés en faveur des absences pour 1, 2, 5 et 7. D'autre part, le Cover_type 4 présente quant à lui un large déséquilibre en faveur des présences. Les couverts 3 et 6 sont plutôt équilibrés avec légèrement davantage de présence.
+Les observations sont réparties comme pour les précédents Cover_Type (@fig-mosaic-area-4). Pour cette dernière modalité de Wilderness_Area, les ratios sont très déséquilibrés en faveur des absences pour 1, 2, 5 et 7. D'autre part, le Cover_Type 4 présente quant à lui un large déséquilibre en faveur des présences. Les couverts 3 et 6 sont plutôt équilibrés avec légèrement davantage de présence.
 
 ```{r}
 #| label: fig-mosaic-area
-#| fig-cap: "Distribution du Cover_type selon les Wilderness_Area"
+#| fig-cap: "Distribution du Cover_Type selon les Wilderness_Area"
 #| fig-subcap:
 #|   - "Wilderness_Area_1"
 #|   - "Wilderness_Area_2"
@@ -718,7 +718,7 @@ mosaic(~ Cover_Type + Wilderness_Area_4, data = covtype)
 
 
 ### Variables topographiques : distributions et corrélations
-La distribution pour chaque variable topographique (@fig-hist-topo) varie nettement. A l’exception de la variable “Orientation” qui présente une distribution bimodale, la totalité des distributions sont unimodales. Parmi ces dernières, les variables “Ombrage 9h”, “Ombrage midi” et “Elevation” ont une distribution asymétrique à gauche. A l’inverse, “Dist. points de feu”, “Dist. hydro. horiz.”, “Dist.routes”, “Pente” et “Dist. hydro.vert” ont une distribution asymétrique à droite. Seule “Ombrage 15 h” est associée à une distribution symétrique. Aucune variable n’est donc clairement normale mais cela n’impact pas la construction des modèles RF et XGBoost qui s’en affranchissent. En revanche, l’hétérogénéité des échelles confirme la nécessité de la standardisation, notamment pour les méthodes Lasso et Ridge. 
+La distribution pour chaque variable topographique (@fig-hist-topo) varie nettement. A l’exception de la variable “Orientation” qui présente une distribution bimodale, la totalité des distributions sont unimodales. Parmi ces dernières, les variables “Ombrage 9h”, “Ombrage midi” et “Elevation” ont une distribution asymétrique à gauche. A l’inverse, “Dist. points de feu”, “Dist. hydro. horiz.”, “Dist.routes”, “Pente” et “Dist. hydro.vert” ont une distribution asymétrique à droite. Seule “Ombrage 15 h” est associée à une distribution symétrique. Aucune variable n’est donc clairement normale, mais cela n’impacte pas la construction des modèles RF et XGBoost qui s’en affranchissent. En revanche, l’hétérogénéité des échelles confirme la nécessité de la standardisation, notamment pour les méthodes Lasso et Ridge. 
 
 ```{r}
 #| label: fig-hist-topo
@@ -826,8 +826,8 @@ print(tab_var %>% mutate(across(where(is.numeric), ~ round(.x, 2))), row.names =
 
 :::
 
-Les deux premiers axes de l'ACP expliquent 51,6 % de la variance totale (28,5 % pour Dim1 et 23,1 % pour Dim2), ainsi le plan factoriel ne résume qu'une partie de l'information (@fig-pca-biplot). Le premiere axe est principalement associé aux variables " Ombrage 15h” et “Ombrage midi” tandis que l’axe 2 est construit par “Ombrage 9h” et orientation majoritairement. 
-De manière globale les différents groupes se recouvrent assez largement cependant quelques tendances peuvent être décrites (@fig-pca-biplot). Le type de couvert “Krummholz” semble davantage associé à la partie haute de l’axe 2 que les autres types et donc expliqué en partie par “Ombrage 9h”. On observe aussi que les arbres “Douglas” occupent plutôt le bas du plan expliqué par la variable “Orientation”. Les peupliers/saules sont davantage associés à la variable “Pente”. Les autres types de couverts se superposent au milieu du plan, ce qui appuie le fait que les variables topographiques seules ne suffisent pas à discriminer les couverts forestiers. Cela justifie en partie l’approche de l’analyse factorielle discriminante qui cherche explicitement les axes séparant les types de couverts. 
+Les deux premiers axes de l'ACP expliquent 51,6 % de la variance totale (28,5 % pour Dim1 et 23,1 % pour Dim2), ainsi le plan factoriel ne résume qu'une partie de l'information (@fig-pca-biplot). Le premier axe est principalement associé aux variables " Ombrage 15 h” et “Ombrage midi” tandis que l’axe 2 est construit par “Ombrage 9h” et orientation majoritairement. 
+De manière globale les différents groupes se recouvrent assez largement cependant quelques tendances peuvent être décrites (@fig-pca-biplot). Le type de couvert “Krummholz” semble davantage associé à la partie haute de l’axe 2 que les autres types et donc expliqué en partie par “Ombrage 9 h”. On observe aussi que les arbres “Douglas” occupent plutôt le bas du plan expliqué par la variable “Orientation”. Les peupliers/saules sont davantage associés à la variable “Pente”. Les autres types de couverts se superposent au milieu du plan, ce qui appuie le fait que les variables topographiques seules ne suffisent pas à discriminer les couverts forestiers. Cela justifie en partie l’approche de l’analyse factorielle discriminante qui cherche explicitement les axes séparant les types de couverts. 
  
 
 ```{r}
@@ -921,7 +921,7 @@ cat("Taux de bien classés (validation croisée) :", round(100 * taux_global, 1)
 
 :::
 
-Les types de couverts diffèrent significativement par leurs moyennes sur les variables topographiques (test MANOVA : lambda de Wilks = 0,07 ; p < 2,2e-16). Le premier axe décrit presque entièrement l’information avec un coefficient de contribution de 94.4% contre 3.3% pour le deuxième axe (@fig-fda). La variable associée à cet axe est “Élévation”. Elle discrimine les types de couverts qui sont ordonnés le long de cet axe 1. Ainsi, les couverts sont distribués le long d’un gradient d’altitude avec les peupliers/saules à la base et les “Krummholz” au pic. Des recouvrements subsistent mais la séparations des types de couverts est plus nette que pour l’ACP ce qui confirme l’importance de compléter l’ACP par cette approche. 
+Les types de couverts diffèrent significativement par leurs moyennes sur les variables topographiques (test MANOVA : lambda de Wilks = 0,07 ; p < 2,2e-16). Le premier axe décrit presque entièrement l’information avec un coefficient de contribution de 94.4% contre 3.3% pour le deuxième axe (@fig-fda). La variable associée à cet axe est “Élévation”. Elle discrimine les types de couverts qui sont ordonnés le long de cet axe 1. Ainsi, les couverts sont distribués le long d’un gradient d’altitude avec les peupliers/saules à la base et les “Krummholz” au pic. Des recouvrements subsistent mais la séparation des types de couverts est plus nette que pour l’ACP ce qui confirme l’importance de compléter l’ACP par cette approche. 
 
 ```{r}
 #| label: fig-fda
@@ -981,9 +981,9 @@ covtype %>%
 
 # Matériel et méthodes
 
-20 subsets du jeu de données Covertype on été créé, comprenant chacun un jeu d'entraînement et un jeu de test (@sec-creation-subset).
+20 subsets du jeu de données Covertype ont été créé, comprenant chacun un jeu d'entraînement et un jeu de test (@sec-creation-subset).
 
-Enfin, nous avons développé et appliqué quatre modèles de classification (méthode détaillé dans @sec-methodes-de-modelisation) : deux modèles linéaires régularisés (LASSO et Ridge) et deux modèles fondés sur les arbres de décision (Random Forest et XGBoost), évalués à l'aide de plusieurs métriques afin de comparer leurs performances globales et par classe (@sec-choix-metrique).
+Enfin, nous avons développé et appliqué quatre modèles de classification (méthode détaillée dans @sec-methodes-de-modelisation) : deux modèles linéaires régularisés (LASSO et Ridge) et deux modèles fondés sur les arbres de décision (Random Forest et XGBoost), évalués à l'aide de plusieurs métriques afin de comparer leurs performances globales et par classe (@sec-choix-metrique).
 
 ## Protocole d’échantillonnage et standardisation
 Pour notre analyse, nous avons décidé de créer **20 sous-échantillons** à partir du jeu de données initial (@sec-creation-subset). Chaque sous-échantillon comprend un **jeu d'entraînement** de 2 000 observations par type de couverture forestière (*Cover_Type*), soit 14 000 observations au total, ainsi qu'un **jeu de test** constitué d'environ 27,2 % des observations initiales de chaque classe, sélectionnées parmi celles non retenues pour l'entraînement. Ce choix permet de **préserver approximativement les proportions initiales des différentes classes** dans le jeu de test.
@@ -1221,7 +1221,7 @@ knitr::kable(overlap_resume, col.names = c("Cover_Type", "Chevauchement moyen", 
 
 ### Construction du jeu baseline de 100 observations par classe {#sec-baseline-creation}
 
-Le jeu *baseline* à était créer pour vérifier le fonctionnement des modèles qui seront créer après sur un volume réduit de données (@sec-methodes-de-modelisation). À partir du premier sous-échantillon, 100 observations par classe sont retenues pour l’entraînement (700 au total) ; le test est prélevé proportionnellement dans le jeu de test initial, en conservant la distribution des classes.
+Le jeu *baseline* à était créé pour vérifier le fonctionnement des modèles qui seront créé après sur un volume réduit de données (@sec-methodes-de-modelisation). À partir du premier sous-échantillon, 100 observations par classe sont retenues pour l’entraînement (700 au total) ; le test est prélevé proportionnellement dans le jeu de test initial, en conservant la distribution des classes.
 
 ```{r}
 
@@ -1290,7 +1290,7 @@ n_test_100 <- nrow(covtype_subset_100_test)
 ## Méthodes de modélisation {#sec-methodes-de-modelisation}
 Pour cette analyse, nous avons décidé de comparer deux modèles linéaires régularisés (LASSO et Ridge) et deux modèles fondés sur les arbres de décision (Random Forest et XGBoost).
 
-Dans un premier temps, nous avons choisis les métriques pour évaluer les modéles (@sec-choix-metrique). Puis nous avons développé des fonctions communes aux quatre modèles (@sec-fonction-communes), ainsi que des fonctions spécifiques à chaque algorithme (@sec-fonction-lasso, @sec-fonction-ridge, @sec-fonction-rf, @sec-fonction-xg). Chaque modèle a ensuite été testé sur un jeu de données réduit (baseline) afin de vérifier le bon fonctionnement des procédures d'ajustement et de prédiction (@sec-test-baseline-lasso, @sec-test-baseline-ridge, @sec-test-baseline-rf, @sec-test-baseline-xg), avant d'être appliqué aux 20 sous-échantillons selon un protocole commun (@sec-20-subset-excution-lasso, @sec-20-subset-excution-ridge, @sec-20-subset-excution-rf, @sec-20-subset-excution-xg).
+Dans un premier temps, nous avons choisi les métriques pour évaluer les modèles (@sec-choix-metrique). Puis nous avons développé des fonctions communes aux quatre modèles (@sec-fonction-communes), ainsi que des fonctions spécifiques à chaque algorithme (@sec-fonction-lasso, @sec-fonction-ridge, @sec-fonction-rf, @sec-fonction-xg). Chaque modèle a ensuite été testé sur un jeu de données réduit (baseline) afin de vérifier le bon fonctionnement des procédures d'ajustement et de prédiction (@sec-test-baseline-lasso, @sec-test-baseline-ridge, @sec-test-baseline-rf, @sec-test-baseline-xg), avant d'être appliqué aux 20 sous-échantillons selon un protocole commun (@sec-20-subset-excution-lasso, @sec-20-subset-excution-ridge, @sec-20-subset-excution-rf, @sec-20-subset-excution-xg).
 
 ### Tableau récapitulatif des hyperparamètres {#sec-recap-hyperparametres}
 
@@ -1316,7 +1316,7 @@ knitr::kable(parametres_modeles, format = "html", escape = TRUE)
 ```
 
 ### Choix des métriques {#sec-choix-metrique}
-Les jeux d’entraînement sont équilibrés, tandis que les jeux de test conservent la distribution naturelle des classes: cette différence est a prendre en compte lors des choix et type de métriques.
+Les jeux d’entraînement sont équilibrés, tandis que les jeux de test conservent la distribution naturelle des classes: cette différence est à prendre en compte lors des choix et type de métriques.
 
 ```{r}
 class_metrics <- c(
@@ -1341,7 +1341,7 @@ Les classes prédites sont évaluées par `r paste(class_metrics, collapse = ", 
 
 
 ### Fonctions communes aux modèles {#sec-fonction-communes}
-Création des fonctions communes pour réaliser les prédictions des modéles.
+On créé des fonctions communes pour réaliser les prédictions des modéles.
 
 ::: {.callout-note collapse="true" title="Fonctions communes"}
 
