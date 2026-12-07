@@ -2839,8 +2839,17 @@ tracer_matrices_cote_a_cote <- function(algo_choisi) {
       low = "white",
       high = couleur_matrice,
       limits = c(0, 1),
-      labels = scales::label_percent(),
-      na.value = "grey85"
+      breaks = c(0, 0.25, 0.50, 0.75, 1),
+      labels = scales::label_percent(accuracy = 1),
+      na.value = "grey85",
+      guide = guide_colourbar(
+        direction = "horizontal",
+        barwidth = grid::unit(10, "cm"),
+        barheight = grid::unit(0.4, "cm"),
+        title.position = "top",
+        title.hjust = 0.5,
+        label.position = "bottom"
+      )
     ) +
     scale_y_discrete(
       breaks = rev(niveaux_classes),
@@ -2859,8 +2868,18 @@ tracer_matrices_cote_a_cote <- function(algo_choisi) {
     theme_rapport +
     theme(
       strip.text = element_text(face = "bold"),
-      axis.text.x = element_text(size = taille_axes_denses, angle = 0, hjust = 0.5),
-      axis.text.y = element_text(size = taille_axes_denses)
+      axis.text.x = element_text(
+        size = taille_axes_denses,
+        angle = 0,
+        hjust = 0.5
+      ),
+      axis.text.y = element_text(size = taille_axes_denses),
+      legend.position = "bottom",
+      legend.direction = "horizontal",
+      legend.title = element_text(size = 12, face = "bold"),
+      legend.text = element_text(size = 10),
+      legend.box.margin = margin(t = 10),
+      panel.grid = element_blank()
     )
 }
 ```
