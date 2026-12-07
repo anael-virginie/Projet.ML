@@ -1301,7 +1301,11 @@ La @fig-workflow-modeles synthétise les différentes étapes de cette démarche
 
 ### Tableau récapitulatif des hyperparamètres {#sec-recap-hyperparametres}
 
-Le tableau @tbl-hyperparametres présente les configurations définies dans le code des quatre modèles. Les valeurs dites « par défaut » ne correspondent pas à une optimisation systématique.
+Le tableau @tbl-hyperparametres présente les configurations définies dans le code des quatre modèles. 
+
+Les valeurs dites « par défaut » correspondent à des valeurs choisis selon la documentarion de *ranger*, *parsnip* et *xgboost*.
+
+Ainsi, pour les modèles LASSO et Ridge, le meilleur modèle a été choisi par validation croisée en utilisant `lambda.min` plutôt que `lambda.1se`, car `lambda.min` minimise l'erreur moyenne de validation croisée tout en appliquant une pénalisation moins forte des coefficients. Dans le cadre de cette étude, cela est important car notre objectif principal est la performance prédictive plutôt que la réduction du nombre de variables explicatives.
 
 ```{r}
 #| label: tbl-hyperparametres
