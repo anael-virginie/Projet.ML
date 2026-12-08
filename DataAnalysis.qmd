@@ -4,9 +4,8 @@ author:
   - name: "Anaël Lenquette"
     affiliation: "MASTER BEE MODE"
   - name: "Paul Laporte"
-    affiliation: "MASTER BEE MODE"
 date: today
-date-format: "D MMMM YYYY"
+date-format: "MMMM YYYY"
 lang: fr
 number-sections: true
 number-depth: 6
@@ -659,7 +658,7 @@ Les variables sont réparties en quatre groupes :
 
 ### Variable binaire : soil_vars
 
-La distribution des observations entre Cover_Type varie fortement entre les colonnes de Soil_type. Les types de couverts 1 et 2 sont majoritaires pour plus de la moitié des colonnes de Soil_type (26/40 ; @fig-soilvars). Les Cover_Type 4 et 5 sont systématiquement sous représentés tandis que 6 et 3 sont majoritaires dans certaines colonnes. Enfin, les colonnes de Soil_type 7, 15 et 37 sont les seules à être dominées exclusivement par un type de couvert, respectivement le 2, 6 et le 7. La colonne 21 est presque exclusivement dominée par le couvert 1. Globalement, le graphique montre que les observations sont fortement déséquilibrées entre les Cover_Type selon les colonnes de Soil_type, ce qui souligne une dépendance marquée entre ces variables et un fort potentiel prédictif. 
+La distribution des observations entre classes varie fortement entre les colonnes de Soil_type. Les **classes 1 (Spruce/Fir) et 2 (Lodgepole Pine)** sont majoritaires pour plus de la moitié des colonnes de Soil_type (26/40 ; @fig-soilvars). Les **classes 4 (Cottonwood/Willow) et 5 (Aspen)** sont systématiquement sous représentées tandis que les **classes 6 (Douglas-fir) et 3 (Ponderosa Pine)** sont majoritaires dans certaines colonnes. Enfin, les colonnes de Soil_type 7, 15 et 37 sont les seules à être dominées exclusivement par une classe, respectivement la **classe 2 (Lodgepole Pine)**, la **classe 6 (Douglas-fir)** et la **classe 7 (Krummholz)**. La colonne 21 est presque exclusivement dominée par la **classe 1 (Spruce/Fir)**. Globalement, le graphique montre que les observations sont fortement déséquilibrées entre les classes de Cover_Type selon les colonnes de Soil_type, ce qui souligne une dépendance marquée entre ces variables et un fort potentiel prédictif.
 
 ```{r}
 #| label: fig-soilvars
@@ -692,13 +691,13 @@ ggplot(covtype_simple, aes(x = Soil_Type, fill = Cover_Type)) +
 
 ### Variable binaire : Wilderness_Area
 
-Les Cover_Type 1 et 2 représentent plus de la moitié des observations de présences/absences en ce qui concerne la variable Wilderness_Area_1 (@fig-mosaic-area-1). Les autres Cover_Type sont bien moins représentés et trois d'entre eux présentent un nombre très faible ou nul de valeurs de présence (3, 4, 6). Les Cover_Type 5 et 7 présentent une majorité de valeurs de présences. Enfin, le ratio est plus équilibré pour 1 et 2 dont le nombre de présences est quasiment égal au nombre d'absences proportionnellement.
+Les **classes 1 (Spruce/Fir) et 2 (Lodgepole Pine)** représentent plus de la moitié des observations de présences/absences en ce qui concerne la variable Wilderness_Area_1 (@fig-mosaic-area-1). Les autres classes sont bien moins représentées et trois d'entre elles présentent un nombre très faible ou nul de valeurs de présence (**classes 3 (Ponderosa Pine), 4 (Cottonwood/Willow) et 6 (Douglas-fir)**). Les **classes 5 (Aspen) et 7 (Krummholz)** présentent une majorité de valeurs de présences. Enfin, le ratio est plus équilibré pour les **classes 1 (Spruce/Fir) et 2 (Lodgepole Pine)** dont le nombre de présences est quasiment égal au nombre d'absences proportionnellement.
 
-Comme pour la première aire sauvage, les Cover_Type 1 et 2 sont surreprésentés comparé aux autres avec plus de la moitié des observations pour Wilderness_Area_2 (@fig-mosaic-area-2). Les Cover_Type 3, 4, 5, 6, et 7 présentent très peu voire pas de présences, le ratio est fortement déséquilibré. De même que pour Wilderness_Area_1, les Cover_Type 1 et 2 ont un ratio de présences/absences équilibré.
+Comme pour la première aire sauvage, les **classes 1 (Spruce/Fir) et 2 (Lodgepole Pine)** sont surreprésentées comparé aux autres avec plus de la moitié des observations pour Wilderness_Area_2 (@fig-mosaic-area-2). Les **classes 3 (Ponderosa Pine), 4 (Cottonwood/Willow), 5 (Aspen), 6 (Douglas-fir) et 7 (Krummholz)** présentent très peu voire pas de présences, le ratio est fortement déséquilibré. De même que pour Wilderness_Area_1, les **classes 1 (Spruce/Fir) et 2 (Lodgepole Pine)** ont un ratio de présences/absences équilibré.
 
-La distribution des observations entre les Cover_Type reste la même que pour Wilderness_Area_1 et Wilderness_Area_2 (@fig-mosaic-area-3). Néanmoins, les ratios de présences/absences sont plus équilibrés pour les derniers couverts, excepté pour le 4 qui présente pas ou très peu de présences. 5 et 7 sont les seuls Cover_Type à avoir un ratio en faveur des présences.
+La distribution des observations entre les classes reste la même que pour Wilderness_Area_1 et Wilderness_Area_2 (@fig-mosaic-area-3). Néanmoins, les ratios de présences/absences sont plus équilibrés pour les dernières classes, excepté pour la **classe 4 (Cottonwood/Willow)** qui présente pas ou très peu de présences. Les **classes 5 (Aspen) et 7 (Krummholz)** sont les seules classes à avoir un ratio en faveur des présences.
 
-Les observations sont réparties comme pour les précédents Cover_Type (@fig-mosaic-area-4). Pour cette dernière modalité de Wilderness_Area, les ratios sont très déséquilibrés en faveur des absences pour 1, 2, 5 et 7. D'autre part, le Cover_Type 4 présente quant à lui un large déséquilibre en faveur des présences. Les couverts 3 et 6 sont plutôt équilibrés avec légèrement davantage de présences.
+Les observations sont réparties comme pour les précédentes classes (@fig-mosaic-area-4). Pour cette dernière modalité de Wilderness_Area, les ratios sont très déséquilibrés en faveur des absences pour les **classes 1 (Spruce/Fir), 2 (Lodgepole Pine), 5 (Aspen) et 7 (Krummholz)**. D'autre part, la **classe 4 (Cottonwood/Willow)** présente quant à elle un large déséquilibre en faveur des présences. Les **classes 3 (Ponderosa Pine) et 6 (Douglas-fir)** sont plutôt équilibrées avec légèrement davantage de présences.
 
 ```{r}
 #| label: fig-mosaic-area
@@ -718,7 +717,7 @@ mosaic(~ Cover_Type + Wilderness_Area_4, data = covtype)
 
 
 ### Variables topographiques : distributions et corrélations
-La distribution pour chaque variable topographique (@fig-hist-topo) varie nettement. A l’exception de la variable “Orientation” qui présente une distribution bimodale, la totalité des distributions sont unimodales. Parmi ces dernières, les variables “Ombrage 9h”, “Ombrage midi” et “Elevation” ont une distribution asymétrique à gauche. A l’inverse, “Dist. points de feu”, “Dist. hydro. horiz.”, “Dist.routes”, “Pente” et “Dist. hydro.vert” ont une distribution asymétrique à droite. Seule “Ombrage 15 h” est associée à une distribution symétrique. Aucune variable n’est donc clairement normale, mais cela n’impacte pas la construction des modèles RF et XGBoost qui s’en affranchissent. En revanche, l’hétérogénéité des échelles confirme la nécessité de la standardisation, notamment pour les méthodes Lasso et Ridge. 
+La distribution pour chaque variable topographique (@fig-hist-topo) varie nettement. A l’exception de la variable **“Orientation”** qui présente une distribution bimodale, la totalité des distributions sont unimodales. Parmi ces dernières, les variables **“Ombrage 9h”**, **“Ombrage midi”** et **“Elevation”** ont une distribution asymétrique à gauche. A l’inverse, **“Dist. points de feu”**, **“Dist. hydro. horiz.”**, **“Dist.routes”**, **“Pente”** et **“Dist. hydro.vert”** ont une distribution asymétrique à droite. Seule **“Ombrage 15 h”** est associée à une distribution symétrique. Aucune variable n’est donc clairement normale, mais cela n’impacte pas la construction des modèles RF et XGBoost qui s’en affranchissent. En revanche, l’hétérogénéité des échelles confirme la nécessité de la standardisation, notamment pour les méthodes Lasso et Ridge.
 
 ```{r}
 #| label: fig-hist-topo
@@ -826,8 +825,9 @@ print(tab_var %>% mutate(across(where(is.numeric), ~ round(.x, 2))), row.names =
 
 :::
 
-Les deux premiers axes de l'ACP expliquent 51,6 % de la variance totale (28,5 % pour Dim1 et 23,1 % pour Dim2), ainsi le plan factoriel ne résume qu'une partie de l'information (@fig-pca-biplot). Le premier axe est principalement associé aux variables "Ombrage 15 h” et “Ombrage midi” tandis que l’axe 2 est construit par “Ombrage 9h” et orientation majoritairement. 
-De manière globale les différents groupes se recouvrent assez largement cependant quelques tendances peuvent être décrites (@fig-pca-biplot). Le type de couvert “Krummholz” semble davantage associé à la partie haute de l’axe 2 que les autres types et donc expliqué en partie par “Ombrage 9 h”. On observe aussi que les arbres “Douglas” occupent plutôt le bas du plan expliqué par la variable “Orientation”. Les peupliers/saules sont davantage associés à la variable “Pente”. Les autres types de couverts se superposent au milieu du plan, ce qui appuie le fait que les variables topographiques seules ne suffisent pas à discriminer les couverts forestiers. Cela justifie en partie l’approche de l’analyse factorielle discriminante qui cherche explicitement les axes séparant les types de couverts. 
+Les deux premiers axes de l'ACP expliquent 51,6 % de la variance totale (28,5 % pour Dim1 et 23,1 % pour Dim2), ainsi le plan factoriel ne résume qu'une partie de l'information (@fig-pca-biplot). Le premier axe est principalement associé aux variables **“Ombrage 15 h”** et **“Ombrage midi”** tandis que l’axe 2 est construit par **“Ombrage 9 h”** et **“Orientation”** majoritairement.
+
+De manière globale les différents groupes se recouvrent assez largement cependant quelques tendances peuvent être décrites (@fig-pca-biplot). La **classe 7 (Krummholz)** semble davantage associée à la partie haute de l’axe 2 que les autres classes et donc expliquée en partie par **“Ombrage 9 h”**. On observe aussi que la **classe 6 (Douglas-fir)** occupe plutôt le bas du plan expliqué par la variable **“Orientation”**. La **classe 4 (Cottonwood/Willow)** est davantage associée à la variable **“Pente”**. Les autres classes se superposent au milieu du plan, ce qui appuie le fait que les variables topographiques seules ne suffisent pas à discriminer les couverts forestiers. Cela justifie en partie l’approche de l’analyse factorielle discriminante qui cherche explicitement les axes séparant les classes de couverts.
  
 
 ```{r}
@@ -921,7 +921,7 @@ cat("Taux de bien classés (validation croisée) :", round(100 * taux_global, 1)
 
 :::
 
-Les types de couverts diffèrent significativement par leurs moyennes sur les variables topographiques (test MANOVA : lambda de Wilks = 0,07 ; p < 2,2e-16). Le premier axe décrit presque entièrement l’information avec un coefficient de contribution de 94.4% contre 3.3% pour le deuxième axe (@fig-fda). La variable associée à cet axe est “Élévation”. Elle discrimine les types de couverts qui sont ordonnés le long de cet axe 1. Ainsi, les couverts sont distribués le long d’un gradient d’altitude avec les peupliers/saules à la base et les “Krummholz” au pic. Des recouvrements subsistent mais la séparation des types de couverts est plus nette que pour l’ACP ce qui confirme l’importance de compléter l’ACP par cette approche. 
+Les classes de couverts diffèrent significativement par leurs moyennes sur les variables topographiques (test MANOVA : lambda de Wilks = 0,07 ; p < 2,2e-16). Le premier axe décrit presque entièrement l’information avec un coefficient de contribution de 94.4% contre 3.3% pour le deuxième axe (@fig-fda). La variable associée à cet axe est **“Élévation”**. Elle discrimine les classes qui sont ordonnées le long de cet axe 1. Ainsi, les classes sont distribuées le long d’un gradient d’altitude avec la **classe 4 (Cottonwood/Willow)** à la base et la **classe 7 (Krummholz)** au pic. Des recouvrements subsistent mais la séparation des classes est plus nette que pour l’ACP ce qui confirme l’importance de compléter l’ACP par cette approche.
 
 ```{r}
 #| label: fig-fda
@@ -958,7 +958,7 @@ ggplot() +
 
 ### Distribution de la variable cible `Cover_Type`
 
-Il s'agit d'une variable qualitative à `r nlevels(covtype$Cover_Type)` classes fortement déséquilibrée. Les catégories 1 et 2 concentrent la grande majorité des effectifs (`r format(max(table(covtype$Cover_Type)), big.mark = " ")` et `r format(sort(table(covtype$Cover_Type), decreasing = TRUE)[2], big.mark = " ")` observations respectivement), à l'opposé de la classe `r names(which.min(table(covtype$Cover_Type)))` qui ne compte que `r format(min(table(covtype$Cover_Type)), big.mark = " ")` échantillons.
+Il s'agit d'une variable qualitative à `r nlevels(covtype$Cover_Type)` classes fortement déséquilibrée. Les **classes 1 (Spruce/Fir) et 2 (Lodgepole Pine)** concentrent la grande majorité des effectifs (`r format(max(table(covtype$Cover_Type)), big.mark = " ")` et `r format(sort(table(covtype$Cover_Type), decreasing = TRUE)[2], big.mark = " ")` observations respectivement), à l'opposé de la **classe `r names(which.min(table(covtype$Cover_Type)))` (Cottonwood/Willow)** qui ne compte que `r format(min(table(covtype$Cover_Type)), big.mark = " ")` échantillons.
 
 ```{r}
 covtype %>%
@@ -1208,7 +1208,7 @@ ggplot(overlap_visu, aes(x = numero1, y = numero2, fill = proportion_commune)) +
 ```
 
 
-Le recouvrement est surtout élevé pour les classes 4 et 5 : `r overlap_resume$moyenne[overlap_resume$Cover_Type == 4]` et `r overlap_resume$moyenne[overlap_resume$Cover_Type == 5]` observations communes en moyenne (respectivement `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 4]` % et `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 5]` % des `r n.samples` observations du train). Leurs effectifs initiaux plus faibles favorisent la réutilisation des mêmes observations. Les vingt tirages ne sont donc pas indépendants ; les écarts-types décrivent seulement leur variabilité observée.
+Le recouvrement est surtout élevé pour les **classes 4 (Cottonwood/Willow) et 5 (Aspen)** : `r overlap_resume$moyenne[overlap_resume$Cover_Type == 4]` et `r overlap_resume$moyenne[overlap_resume$Cover_Type == 5]` observations communes en moyenne (respectivement `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 4]` % et `r overlap_resume$pct_moyenne[overlap_resume$Cover_Type == 5]` % des `r n.samples` observations du train). Leurs effectifs initiaux plus faibles favorisent la réutilisation des mêmes observations. Les vingt tirages ne sont donc pas indépendants ; les écarts-types décrivent seulement leur variabilité observée.
 
 ```{r}
 #| label: tbl-overlap-resume
@@ -1303,7 +1303,7 @@ La @fig-workflow-modeles synthétise les différentes étapes de cette démarche
 
 Le tableau @tbl-hyperparametres présente les configurations définies dans le code des quatre modèles. 
 
-Les valeurs dites "par défaut" correspondent à des valeurs choisies selon la documentation de *ranger*, *parsnip* et *xgboost*.
+Les valeurs dites "par défaut" correspondent à des valeurs choisies selon la documentation de *ranger*, *parsnip* et *xgboost*, conservées sans optimisation supplémentaire.
 
 Ainsi, pour les modèles LASSO et Ridge, le meilleur modèle a été choisi par validation croisée en utilisant `lambda.min` plutôt que `lambda.1se`, car `lambda.min` minimise l'erreur moyenne de validation croisée tout en appliquant une pénalisation moins forte des coefficients. Dans le cadre de cette étude, cela est important car notre objectif principal est la performance prédictive plutôt que la réduction du nombre de variables explicatives.
 
@@ -1311,18 +1311,25 @@ Ainsi, pour les modèles LASSO et Ridge, le meilleur modèle a été choisi par 
 #| label: tbl-hyperparametres
 #| tbl-cap: "Paramètres utilisés pour les quatre méthodes de classification."
 #| echo: false
+
 parametres_modeles <- data.frame(
   Modèle = c("LASSO", "Ridge", "Random Forest", "XGBoost"),
-  Algorithme = c("glmnet multinomial", "glmnet multinomial", "ranger (Gini)", "xgboost"),
+  Algorithme = c(
+    "glmnet multinomial",
+    "glmnet multinomial",
+    "ranger (Gini)",
+    "xgboost"
+  ),
   Paramètres = c(
-    "alpha = 1 (L1) ; lambda.min / lambda.1se par CV ; maxit = 1 000 000",
-    "alpha = 0 (L2) ; lambda.min / lambda.1se par CV ; maxit = 1 000 000",
-    "500 arbres ; mtry et min.node.size : valeurs par défaut de ranger ; pas de tuning",
-    "15 itérations ; max_depth = 6 ; eta = 0,3 ; min_child_weight = 1 ; gamma = 0 ; subsample = 1"
+    "alpha = 1 (L1) ; lambda.min sélectionné par CV ; maxit = 1 000 000",
+    "alpha = 0 (L2) ; lambda.min sélectionné par CV ; maxit = 1 000 000",
+    "500 arbres ; mtry (par défaut : 7) ; min.node.size (par défaut : 10) ; pas de tuning",
+    "15 itérations ; max_depth (par défaut : 6) ; eta (par défaut : 0,3) ; min_child_weight (par défaut : 1) ; gamma (par défaut : 0) ; subsample (par défaut : 1)"
   ),
   stringsAsFactors = FALSE,
   check.names = FALSE
 )
+
 knitr::kable(parametres_modeles, format = "html", escape = TRUE)
 ```
 
@@ -2758,7 +2765,7 @@ ggplot(per_class_4_resume, aes(x = class, y = moyenne, fill = metric)) +
 
 ### Analyse détaillée des matrices de confusion {#sec-matrices-confusions-title}
 
-Les matrices ci-dessous détaillent, pour chaque modèle, les proportions de classifications correctes et les confusions entre classes. Elles sont accessibles dans l’encadré dépliable.
+Les matrices ci-dessous détaillent, pour chaque modèle, les proportions de classifications correctes et les confusions entre classes. Repérer ces erreurs de prédiction est essentiel pour notre étude, dont l'objectif est d'affiner la cartographie du couvert forestier. Elles sont accessibles dans l’encadré dépliable.
 
 ::: {.callout-note collapse="true" title="Observations détaillées : matrices de confusion des quatre modèles"}
 
@@ -2773,7 +2780,7 @@ Les matrices ci-dessous détaillent, pour chaque modèle, les proportions de cla
 
 Les proportions sont calculées séparément sur les vingt tests, puis présentées sous forme de moyenne ± écart-type. Les précisions indéfinies en l'absence de prédictions sont exclues de la moyenne. Le LASSO et le Ridge sont évalués à `lambda.min`.
 
-**Intérêt.** Contrairement aux métriques globales, ces matrices permettent d'identifier précisément les confusions entre les sept catégories forestières [@song2023species].
+**Intérêt.** Contrairement aux métriques globales, ces matrices permettent d'identifier précisément les confusions entre les sept catégories forestières [@song2023species]. Cet aspect est important dans le cadre de notre étude, car nous cherchons à repérer les confusions potentielles entre classes afin d'améliorer l'identification du couvert forestier par nos modèles.
 
 ```{r}
 #| label: calcul-matrices-confusion-quatre-modeles
