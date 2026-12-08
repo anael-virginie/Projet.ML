@@ -9,3 +9,4 @@ DataAnalysis_cache/
 *.rdx
 results.objects/*
 !results.objects/*.rds
+Rapport_MLBproject_LENQUETTE.LAPORTE_cache/
