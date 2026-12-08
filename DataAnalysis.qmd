@@ -43,17 +43,17 @@ bibliography: references.bib
 
 # Introduction
 
-Cartographier la végétation sur de vastes espaces forestiers a longtemps exigé des campagnes de terrain complexes ou des images satellites coûteuses. Trouver des alternatives reposant sur des informations cartographiques déjà disponibles constituait donc un véritable enjeu. Dans ce projet, nous exploitons un dataset créé en 1998 @misc_covertype_31 qui réunit des données topographiques et géologiques afin de prédire le type de couverture forestière (Cover_Type), autrement dit les espèces d'arbres dominantes. L'intérêt majeur de ces variables réside dans leur stabilité temporelle (le relief d'une montagne ne change pas du jour au lendemain!).
+Cartographier la végétation sur de vastes espaces forestiers a longtemps exigé des campagnes de terrain complexes ou des images satellites coûteuses. Trouver des alternatives reposant sur des informations cartographiques déjà disponibles constituait donc un véritable enjeu. Dans ce projet, nous exploitons un dataset créé en 1998 @misc_covertype_31 qui réunit des données topographiques et géologiques afin de prédire le type de couvert forestier (Cover_Type), autrement dit les espèces d'arbres dominantes. L'intérêt majeur de ces variables réside dans leur stabilité temporelle (le relief d'une montagne ne change pas du jour au lendemain!).
 
 L'objectif de ce travail est de concevoir des modèles d'apprentissage automatique (machine learning) capables d'estimer le Cover_Type à partir de ces seules données cartographiques, dans un contexte de classification multiclasse à sept catégories.
 
 Nous débuterons par une phase d'exploration des données, puis nous établirons un protocole d'évaluation pour comparer plusieurs algorithmes (régression logistique régularisée de type Lasso et Ridge, Random forest et XGBoost), afin de retenir le modèle le plus pertinent.
 
 
-## Présentation écologique des couvertures forestières
-### Fiches des couvertures forestières {#sec-fiches-forestieres}
+## Présentation écologique des couverts forestiers
+### Fiches des couverts forestiers {#sec-fiches-forestieres}
 
-Retrouvez ci-dessous les fiches synthétiques des types de couverture forestière analysés. Choisissez un type pour consulter ses images et compléter sa description.
+Retrouvez ci-dessous les fiches synthétiques des types de couverts forestiers analysés. Choisissez un type pour consulter ses images et compléter sa description.
 
 ```{=html}
 <style>
@@ -80,7 +80,7 @@ Retrouvez ci-dessous les fiches synthétiques des types de couverture forestièr
 
 ::::::: {#covertype-fiches .cov-gallery}
 
-**Choisissez un type de couverture forestière :**
+**Choisissez un type de couvert forestier :**
 
 :::::: {#cov-1 .cov-fiche}
 
@@ -118,7 +118,7 @@ Retrouvez ci-dessous les fiches synthétiques des types de couverture forestièr
 
 **1 - Épicéa / Sapin *(Spruce/Fir)***
 
-Dans les montagnes Rocheuses du Colorado, cette couverture correspond principalement aux peuplements subalpins dominés par l’épicéa d’Engelmann (*Picea engelmannii*) et le sapin subalpin (*Abies lasiocarpa*). Ces conifères sont associés aux altitudes élevées, aux températures fraîches et à une saison de croissance courte. L’épicéa de Sitka illustré dans la galerie est un exemple du genre *Picea*, et non l’espèce caractéristique du Colorado.
+Dans les montagnes Rocheuses du Colorado, ce couvert correspond principalement aux peuplements subalpins dominés par l’épicéa d’Engelmann (*Picea engelmannii*) et le sapin subalpin (*Abies lasiocarpa*). Ces conifères sont associés aux altitudes élevées, aux températures fraîches et à une saison de croissance courte. L’épicéa de Sitka illustré dans la galerie est un exemple du genre *Picea*, et non l’espèce caractéristique du Colorado.
 
 Source de référence : [USDA Forest Service – Silvics of North America](https://www.srs.fs.usda.gov/pubs/misc/ag_654/table_of_contents.htm).
 
@@ -425,7 +425,7 @@ Le krummholz ne correspond pas à une espèce unique. Il peut être composé de 
     root.dataset.ready = 'true';
     const fiches = Array.from(root.querySelectorAll('.cov-fiche'));
     const select = document.createElement('select');
-    select.setAttribute('aria-label', 'Choisissez un type de couverture forestière');
+    select.setAttribute('aria-label', 'Choisissez un type de couvert forestier');
     select.add(new Option('-- Sélectionner --', ''));
     fiches.forEach(fiche => {
       select.add(new Option(fiche.querySelector('.cov-description').textContent.trim().split('\n')[0], fiche.id));
@@ -460,7 +460,7 @@ Le krummholz ne correspond pas à une espèce unique. Il peut être composé de 
 Pour connaître un peu mieux le dataset, nous avons commencé par une analyse exploratoire afin d'étudier les caractéristiques des variables et la distribution des différentes classes.
 
 ### Importation dataset
-Pour ce faire, nous avons d'abord importé et préparé le jeu de données Covertype, composé de variables cartographiques permettant de caractériser sept types de couverture forestière. L'ensemble de ces étapes de prétraitement est centralisé dans un script dédié (Data-Import-Preparation.R), exécuté ci-dessous :
+Pour ce faire, nous avons d'abord importé et préparé le jeu de données Covertype, composé de variables cartographiques permettant de caractériser sept types de couverts forestiers. L'ensemble de ces étapes de prétraitement est centralisé dans un script dédié (Data-Import-Preparation.R), exécuté ci-dessous :
 
 ```{r, echo = TRUE}
 # Data-Import-Preparation.R
@@ -761,7 +761,7 @@ topo_cor <- cor(covtype[, topographic_vars, with = FALSE], method = "spearman")
 
 ```{r}
 #| echo: false
-# Échantillonnage unique (100 individus par type de couverture)
+# Échantillonnage unique (100 individus par type de couvert)
 set.seed(9)
 echant_topo <- covtype[, c(topographic_vars, "Cover_Type"), with = FALSE] %>%
   as.data.frame() %>%
@@ -986,7 +986,7 @@ covtype %>%
 Enfin, nous avons développé et appliqué quatre modèles de classification (méthode détaillée dans @sec-methodes-de-modelisation) : deux modèles linéaires régularisés (LASSO et Ridge) et deux modèles fondés sur les arbres de décision (Random Forest et XGBoost), évalués à l'aide de plusieurs métriques afin de comparer leurs performances globales et par classe (@sec-choix-metrique).
 
 ## Protocole d’échantillonnage et standardisation
-Pour notre analyse, nous avons décidé de créer **20 sous-échantillons** à partir du jeu de données initial (@sec-creation-subset). Chaque sous-échantillon comprend un **jeu d'entraînement** de 2 000 observations par type de couverture forestière (*Cover_Type*), soit 14 000 observations au total, ainsi qu'un **jeu de test** constitué d'environ 27,2 % des observations initiales de chaque classe, sélectionnées parmi celles non retenues pour l'entraînement. Ce choix permet de **préserver approximativement les proportions initiales des différentes classes** dans le jeu de test.
+Pour notre analyse, nous avons décidé de créer **20 sous-échantillons** à partir du jeu de données initial (@sec-creation-subset). Chaque sous-échantillon comprend un **jeu d'entraînement** de 2 000 observations par type de couvert forestier (*Cover_Type*), soit 14 000 observations au total, ainsi qu'un **jeu de test** constitué d'environ 27,2 % des observations initiales de chaque classe, sélectionnées parmi celles non retenues pour l'entraînement. Ce choix permet de **préserver approximativement les proportions initiales des différentes classes** dans le jeu de test.
 
 Les variables topographiques des deux jeux de données ont ensuite été standardisées à partir de la moyenne et de l'écart-type calculés uniquement sur le jeu d'entraînement, afin d'éviter toute fuite d'information (@sec-standarisation-variables).
 
@@ -2560,7 +2560,7 @@ xgb_summary <- data.frame(
 # Résultats {#sec-resultats-title}
 
 
-Les résultats reposent sur les **20 mêmes couples entraînement/test** pour les quatre modèles : LASSO (`lambda.min`), Ridge (`lambda.min`), Random Forest et XGBoost. L'objectif est de décrire leurs performances globales et par type de couverture forestière.
+Les résultats reposent sur les **20 mêmes couples entraînement/test** pour les quatre modèles : LASSO (`lambda.min`), Ridge (`lambda.min`), Random Forest et XGBoost. L'objectif est de décrire leurs performances globales et par type de couvert forestier.
 
 La présentation suit quatre étapes : stabilité entre répétitions (@sec-stabilite-performances-title), rappel, précision et F1-score par classe (@sec-performances-par-classe), discrimination par les courbes ROC et l'AUC (@sec-courbes-roc-auc-title), puis comparaison des scores moyens (@sec-performances-moyenne-title). **Les causes possibles, les limites et la portée de ces résultats sont discutées séparément dans la section Discussion** (@sec-discussion) **.**
 
@@ -2764,7 +2764,7 @@ Les matrices ci-dessous détaillent, pour chaque modèle, les proportions de cla
 
 #### Méthode de lecture des matrices
 
-**Question scientifique.** Quelles classes sont correctement reconnues par chaque algorithme et vers quels types de couverture forestière se concentrent les erreurs de classification ?
+**Question scientifique.** Quelles classes sont correctement reconnues par chaque algorithme et vers quels types de couverts forestiers se concentrent les erreurs de classification ?
 
 **Traitement des données.** Deux matrices sont présentées pour chaque modèle :
 
@@ -3263,7 +3263,7 @@ Les résultats précédents nous montrent le jeu de données, et décrivent les 
 
 ## Comparaison des modèles et fiabilité par classe
 
-Random Forest présente le meilleur F1-score macro moyen dans les configurations testées, suivi de XGBoost, du LASSO et du Ridge (@sec-performances-moyenne-title). Ce classement suggère que les approches arborées captent mieux certaines relations non linéaires et interactions entre les variables cartographiques et la couverture forestière. 
+Random Forest présente le meilleur F1-score macro moyen dans les configurations testées, suivi de XGBoost, du LASSO et du Ridge (@sec-performances-moyenne-title). Ce classement suggère que les approches arborées captent mieux certaines relations non linéaires et interactions entre les variables cartographiques et le couvert forestier. 
 On aurait pu attendre que le Ridge surpasse le LASSO, l'objectif étant la performance prédictive plutôt que la sélection de variables. L'inverse observé suggère que certaines variables écartées par le LASSO sont peu pertinentes ou bruitées pour distinguer les classes, ce qui rejoint l'idée que les méthodes arborées privilégient naturellement les variables les plus informatives lors des divisions.
 
 Le **décalage entre rappel et précision** est central pour apprécier la fiabilité des résultats (@sec-performances-par-classe). Les classes 4 et 5 sont souvent reconnues lorsqu'elles sont réellement présentes, mais de nombreuses observations d'autres classes leur sont aussi attribuées: leur rappel élevé ne suffit donc pas à garantir un F1-score élevé. La classe 2 présente souvent le phénomène inverse, avec une précision relativement bonne mais un rappel limité. Cela nous montre que l'examen des deux métriques est indispensable: selon l'usage envisagé, ne pas détecter une couverture ou l'attribuer à tort peut avoir des conséquences différentes.
@@ -3289,12 +3289,12 @@ Le choix d'un entraînement équilibré de 2 000 observations par classe, malgr�
 Enfin, le LASSO et le Ridge sélectionnent leur pénalisation par validation croisée, tandis que Random Forest et XGBoost utilisent des configurations fixes, sans optimisation de leurs hyperparamètres. Random Forest doit ainsi être considéré comme le modèle ayant obtenu le meilleur F1-score macro dans les conditions de cette étude, sans exclure la possibilité d'améliorer davantage les performances du XGBoost.
 
 # Conclusion
-Les variables cartographiques permettent de prédire les types de couverture forestière, mais leur capacité discriminante varie selon les classes. La confusion entre certaines classes pourrait avoir une origine écologique, mais aussi méthodologique. Finalement, les modèles arborés obtiennent les meilleures performances globales par rapport aux méthodes linéaires régularisées.
+Les variables cartographiques permettent de prédire les types de couverts forestiers, mais leur capacité discriminante varie selon les classes. La confusion entre certaines classes pourrait avoir une origine écologique, mais aussi méthodologique. Finalement, les modèles arborés obtiennent les meilleures performances globales par rapport aux méthodes linéaires régularisées.
 
 # Perspectives
 Les modèles arborés, Random Forest et XGBoost, ayant obtenu les meilleures performances dans cette étude, une perspective serait de réaliser une optimisation systématique de leurs hyperparamètres (*tuning*). Cette démarche permettrait notamment d'évaluer si des ajustements du nombre d'arbres, de leur profondeur ou des paramètres de régularisation peuvent améliorer les performances prédictives, en particulier pour les classes les plus difficiles à distinguer.
 
-Il pourrait être intéressant d'évaluer l'importance des variables explicatives dans chacun des modèles. Bien que cette étude n'ait pas eu pour objectif de réduire le nombre de variables utilisées, ce qui explique l'absence d'une analyse approfondie de leur sélection, une telle démarche pourrait contribuer à mieux comprendre les facteurs environnementaux influençant la répartition des différents types de couverture forestière. Cependant, la plupart des modèles ont conservé la quasi-totalité des variables disponibles, ce qui pourrait rendre leur interprétation complexe (plus de 40).
+Il pourrait être intéressant d'évaluer l'importance des variables explicatives dans chacun des modèles. Bien que cette étude n'ait pas eu pour objectif de réduire le nombre de variables utilisées, ce qui explique l'absence d'une analyse approfondie de leur sélection, une telle démarche pourrait contribuer à mieux comprendre les facteurs environnementaux influençant la répartition des différents types de couverts forestiers. Cependant, la plupart des modèles ont conservé la quasi-totalité des variables disponibles, ce qui pourrait rendre leur interprétation complexe (plus de 40).
 
 
 # Références
