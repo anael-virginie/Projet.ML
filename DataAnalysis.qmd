@@ -692,13 +692,13 @@ ggplot(covtype_simple, aes(x = Soil_Type, fill = Cover_Type)) +
 
 ### Variable binaire : Wilderness_Area
 
-Les Cover_Type 1 et 2 représentent plus de la moitié des observations de présences/absences en ce qui concerne la variable Wilderness_Area_1 (@fig-mosaic-area-1). Les autres Cover_Type sont bien moins représentés et trois d'entre eux présentent un nombre très faible ou nul de valeurs de présence (3, 4, 6). Les Cover_Type 5 et 7 présentent une majorité de valeurs de présences. Enfin, le ratio est plus équilibré pour 1 et 2 dont le nombre présences est quasiment égal au nombre d'absences proportionnellement.
+Les Cover_Type 1 et 2 représentent plus de la moitié des observations de présences/absences en ce qui concerne la variable Wilderness_Area_1 (@fig-mosaic-area-1). Les autres Cover_Type sont bien moins représentés et trois d'entre eux présentent un nombre très faible ou nul de valeurs de présence (3, 4, 6). Les Cover_Type 5 et 7 présentent une majorité de valeurs de présences. Enfin, le ratio est plus équilibré pour 1 et 2 dont le nombre de présences est quasiment égal au nombre d'absences proportionnellement.
 
-Comme pour la première aire sauvage, les Cover_Type 1 et 2 sont surreprésentés comparé aux autres avec plus de la moitié des observations pour Wilderness_Area_2 (@fig-mosaic-area-2). Les cover_Type 3, 4, 5, 6, et 7 présentent très peu voire pas de présences, le ratio est fortement déséquilibré. De même que pour Wilderness_Area_1, les Cover_Type 1 et 2 ont un ratio de présences/absences équilibré.
+Comme pour la première aire sauvage, les Cover_Type 1 et 2 sont surreprésentés comparé aux autres avec plus de la moitié des observations pour Wilderness_Area_2 (@fig-mosaic-area-2). Les Cover_Type 3, 4, 5, 6, et 7 présentent très peu voire pas de présences, le ratio est fortement déséquilibré. De même que pour Wilderness_Area_1, les Cover_Type 1 et 2 ont un ratio de présences/absences équilibré.
 
 La distribution des observations entre les Cover_Type reste la même que pour Wilderness_Area_1 et Wilderness_Area_2 (@fig-mosaic-area-3). Néanmoins, les ratios de présences/absences sont plus équilibrés pour les derniers couverts, excepté pour le 4 qui présente pas ou très peu de présences. 5 et 7 sont les seuls Cover_Type à avoir un ratio en faveur des présences.
 
-Les observations sont réparties comme pour les précédents Cover_Type (@fig-mosaic-area-4). Pour cette dernière modalité de Wilderness_Area, les ratios sont très déséquilibrés en faveur des absences pour 1, 2, 5 et 7. D'autre part, le Cover_Type 4 présente quant à lui un large déséquilibre en faveur des présences. Les couverts 3 et 6 sont plutôt équilibrés avec légèrement davantage de présence.
+Les observations sont réparties comme pour les précédents Cover_Type (@fig-mosaic-area-4). Pour cette dernière modalité de Wilderness_Area, les ratios sont très déséquilibrés en faveur des absences pour 1, 2, 5 et 7. D'autre part, le Cover_Type 4 présente quant à lui un large déséquilibre en faveur des présences. Les couverts 3 et 6 sont plutôt équilibrés avec légèrement davantage de présences.
 
 ```{r}
 #| label: fig-mosaic-area
@@ -826,7 +826,7 @@ print(tab_var %>% mutate(across(where(is.numeric), ~ round(.x, 2))), row.names =
 
 :::
 
-Les deux premiers axes de l'ACP expliquent 51,6 % de la variance totale (28,5 % pour Dim1 et 23,1 % pour Dim2), ainsi le plan factoriel ne résume qu'une partie de l'information (@fig-pca-biplot). Le premier axe est principalement associé aux variables " Ombrage 15 h” et “Ombrage midi” tandis que l’axe 2 est construit par “Ombrage 9h” et orientation majoritairement. 
+Les deux premiers axes de l'ACP expliquent 51,6 % de la variance totale (28,5 % pour Dim1 et 23,1 % pour Dim2), ainsi le plan factoriel ne résume qu'une partie de l'information (@fig-pca-biplot). Le premier axe est principalement associé aux variables "Ombrage 15 h” et “Ombrage midi” tandis que l’axe 2 est construit par “Ombrage 9h” et orientation majoritairement. 
 De manière globale les différents groupes se recouvrent assez largement cependant quelques tendances peuvent être décrites (@fig-pca-biplot). Le type de couvert “Krummholz” semble davantage associé à la partie haute de l’axe 2 que les autres types et donc expliqué en partie par “Ombrage 9 h”. On observe aussi que les arbres “Douglas” occupent plutôt le bas du plan expliqué par la variable “Orientation”. Les peupliers/saules sont davantage associés à la variable “Pente”. Les autres types de couverts se superposent au milieu du plan, ce qui appuie le fait que les variables topographiques seules ne suffisent pas à discriminer les couverts forestiers. Cela justifie en partie l’approche de l’analyse factorielle discriminante qui cherche explicitement les axes séparant les types de couverts. 
  
 
@@ -1221,7 +1221,7 @@ knitr::kable(overlap_resume, col.names = c("Cover_Type", "Chevauchement moyen", 
 
 ### Construction du jeu baseline de 100 observations par classe {#sec-baseline-creation}
 
-Le jeu *baseline* à était créé pour vérifier le fonctionnement des modèles qui seront créé après sur un volume réduit de données (@sec-methodes-de-modelisation). À partir du premier sous-échantillon, 100 observations par classe sont retenues pour l’entraînement (700 au total) ; le test est prélevé proportionnellement dans le jeu de test initial, en conservant la distribution des classes.
+Le jeu *baseline* a été créé pour vérifier le fonctionnement des modèles qui seront créé après sur un volume réduit de données (@sec-methodes-de-modelisation). À partir du premier sous-échantillon, 100 observations par classe sont retenues pour l’entraînement (700 au total) ; le test est prélevé proportionnellement dans le jeu de test initial, en conservant la distribution des classes.
 
 ```{r}
 
@@ -1293,7 +1293,7 @@ Pour cette analyse, nous avons décidé de comparer deux modèles linéaires ré
 Dans un premier temps, nous avons choisi les métriques pour évaluer les modèles (@sec-choix-metrique). Puis nous avons développé des fonctions communes aux quatre modèles (@sec-fonction-communes), ainsi que des fonctions spécifiques à chaque algorithme (@sec-fonction-lasso, @sec-fonction-ridge, @sec-fonction-rf, @sec-fonction-xg). Chaque modèle a ensuite été testé sur un jeu de données réduit (baseline) afin de vérifier le bon fonctionnement des procédures d'ajustement et de prédiction (@sec-test-baseline-lasso, @sec-test-baseline-ridge, @sec-test-baseline-rf, @sec-test-baseline-xg), avant d'être appliqué aux 20 sous-échantillons selon un protocole commun (@sec-20-subset-excution-lasso, @sec-20-subset-excution-ridge, @sec-20-subset-excution-rf, @sec-20-subset-excution-xg).
 
 ### Schéma général de la démarche de modélisation {#sec-workflow-modeles}
-Les quatre modèles suivent un protocole commun de traitement de données. Les principales différences concernent les modalités d'ajustement pour les régressions linéaires et l'utilisation d'hyperparamètres fixés pour les méthodes arborés.
+Les quatre modèles suivent un protocole commun de traitement de données. Les principales différences concernent les modalités d'ajustement pour les régressions linéaires et l'utilisation d'hyperparamètres fixés pour les méthodes arborées.
 
 La @fig-workflow-modeles synthétise les différentes étapes de cette démarche pour chacun des quatre algorithmes.
 
@@ -1303,7 +1303,7 @@ La @fig-workflow-modeles synthétise les différentes étapes de cette démarche
 
 Le tableau @tbl-hyperparametres présente les configurations définies dans le code des quatre modèles. 
 
-Les valeurs dites « par défaut » correspondent à des valeurs choisis selon la documentation de *ranger*, *parsnip* et *xgboost*.
+Les valeurs dites "par défaut" correspondent à des valeurs choisies selon la documentation de *ranger*, *parsnip* et *xgboost*.
 
 Ainsi, pour les modèles LASSO et Ridge, le meilleur modèle a été choisi par validation croisée en utilisant `lambda.min` plutôt que `lambda.1se`, car `lambda.min` minimise l'erreur moyenne de validation croisée tout en appliquant une pénalisation moins forte des coefficients. Dans le cadre de cette étude, cela est important car notre objectif principal est la performance prédictive plutôt que la réduction du nombre de variables explicatives.
 
@@ -1327,7 +1327,7 @@ knitr::kable(parametres_modeles, format = "html", escape = TRUE)
 ```
 
 ### Choix des métriques {#sec-choix-metrique}
-Les jeux d’entraînement sont équilibrés, tandis que les jeux de test conservent la distribution naturelle des classes: cette différence est à prendre en compte lors des choix et type de métriques.
+Les jeux d’entraînement sont équilibrés, tandis que les jeux de test conservent la distribution naturelle des classes: cette différence est à prendre en compte lors des choix et types de métriques.
 
 ```{r}
 class_metrics <- c(
@@ -2978,7 +2978,7 @@ tracer_matrices_cote_a_cote("XGBoost")
 
 **Méthode.** 
 
-* Les courbes ROC *one-vs-rest* comparent sensibilité et taux de faux positifs selon le seuil de probabilité mesurant la discrimination via le AUC. Pour chacun des quatre modèles, les probabilités sont analysées séparément sur vingt tests (avec `lambda.min` pour LASSO et Ridge). 
+* Les courbes ROC *one-vs-rest* comparent sensibilité et taux de faux positifs selon le seuil de probabilité mesurant la discrimination via l'AUC. Pour chacun des quatre modèles, les probabilités sont analysées séparément sur vingt tests (avec `lambda.min` pour LASSO et Ridge). 
 * Les courbes sont interpolées sur une grille commune, les AUC sont résumées par classe en moyenne ± écart-type, sans fusionner les tests [@robles2019multiclass].
 
 
@@ -3266,7 +3266,7 @@ Les résultats précédents nous montrent le jeu de données, et décrivent les 
 Random Forest présente le meilleur F1-score macro moyen dans les configurations testées, suivi de XGBoost, du LASSO et du Ridge (@sec-performances-moyenne-title). Ce classement suggère que les approches arborées captent mieux certaines relations non linéaires et interactions entre les variables cartographiques et le couvert forestier. 
 On aurait pu attendre que le Ridge surpasse le LASSO, l'objectif étant la performance prédictive plutôt que la sélection de variables. L'inverse observé suggère que certaines variables écartées par le LASSO sont peu pertinentes ou bruitées pour distinguer les classes, ce qui rejoint l'idée que les méthodes arborées privilégient naturellement les variables les plus informatives lors des divisions.
 
-Le **décalage entre rappel et précision** est central pour apprécier la fiabilité des résultats (@sec-performances-par-classe). Les classes 4 et 5 sont souvent reconnues lorsqu'elles sont réellement présentes, mais de nombreuses observations d'autres classes leur sont aussi attribuées: leur rappel élevé ne suffit donc pas à garantir un F1-score élevé. La classe 2 présente souvent le phénomène inverse, avec une précision relativement bonne mais un rappel limité. Cela nous montre que l'examen des deux métriques est indispensable: selon l'usage envisagé, ne pas détecter une couverture ou l'attribuer à tort peut avoir des conséquences différentes.
+Le **décalage entre rappel et précision** est central pour apprécier la fiabilité des résultats (@sec-performances-par-classe). Les classes 4 et 5 sont souvent reconnues lorsqu'elles sont réellement présentes, mais de nombreuses observations d'autres classes leur sont aussi attribuées: leur rappel élevé ne suffit donc pas à garantir un F1-score élevé. La classe 2 présente souvent le phénomène inverse, avec une précision relativement bonne mais un rappel limité. Cela nous montre que l'examen des deux métriques est indispensable: selon l'usage envisagé, ne pas détecter un couvert ou l'attribuer à tort peut avoir des conséquences différentes.
 
 Les courbes ROC apportent une information complémentaire (@sec-courbes-roc-auc-title). Une AUC élevée indique une bonne capacité à classer une observation de la classe considérée devant une observation des autres classes, **sans garantir** une bonne précision des prédictions au seuil de classification retenu ni une bonne calibration des probabilités. Il n'est donc pas contradictoire d'observer une AUC élevée et un F1-score plus faible pour une même classe.
 
@@ -3282,7 +3282,7 @@ Deuxièmement, le protocole d'échantillonnage pour créer les subsets pourrait 
 
 ## Limites méthodologiques et portée des résultats
 
-Les modèles ont été comparés sur les mêmes découpages train/test, ce qui garantit des conditions d'évaluation comparables. Cependant, les vingt tirages réutilisent une partie des mêmes observations, particulièrement dans les classes les moins représentées (@sec-chauvauchement-20subset). Cela est a prendre en compte.
+Les modèles ont été comparés sur les mêmes découpages train/test, ce qui garantit des conditions d'évaluation comparables. Cependant, les vingt tirages réutilisent une partie des mêmes observations, particulièrement dans les classes les moins représentées (@sec-chauvauchement-20subset). Cela est à prendre en compte.
 
 Le choix d'un entraînement équilibré de 2 000 observations par classe, malgré le déséquilibre initial du jeu de données, peut influencer les performances par classe. Les implications de ce choix sur les confusions observées sont discutées dans @sec-discussion-explication-ecologique.
 
