@@ -1,5 +1,16 @@
 library(shiny)
+library(data.table)
 
+# SET UP ----
+# Scripts import
+source("functions.R")
+source("ecologie.R")
+# Importation des données
+covtype <- load_covtype("../data/covtype.data.gz")
+# Documentation du dataset
+info_lines <- readLines("../data/covtype.info",warn = FALSE)
+
+# APP ----
 # Interface utilisateur
 ui <- fluidPage(
   
@@ -11,9 +22,50 @@ ui <- fluidPage(
     id = "menu",
     widths = c(3, 9),
     
-    tabPanel("Accueil", h2("Présentation du projet")),
+    tabPanel(
+      "Accueil",
+      
+      h2("Présentation du projet"),
+      
+      p("Anaël Lenquette et Paul Laporte — Master BEE MODE"),
+      
+      h3("Introduction"),
+      
+      p(
+        "Cartographier la végétation sur de vastes espaces
+    forestiers a longtemps exigé des campagnes de terrain
+    complexes ou des images satellites coûteuses. Trouver
+    des alternatives reposant sur des informations
+    cartographiques déjà disponibles constituait donc
+    un véritable enjeu."
+      ),
+      
+      p(
+        "Dans ce projet, nous exploitons un dataset créé
+    en 1998 (Blackard, 1998) qui réunit des données
+    topographiques et géologiques afin de prédire
+    le type de couvert forestier (Cover_Type), autrement
+    dit les espèces d'arbres dominantes."
+      ),
+      
+      h3("Objectifs"),
+      
+      p(
+        "L'objectif de ce travail est de concevoir des
+    modèles d'apprentissage automatique capables
+    d'estimer le Cover_Type à partir de ces seules
+    données cartographiques, dans un contexte de
+    classification multiclasse à sept catégories."
+      ),
+      
+      p(
+        "Nous comparons quatre algorithmes : LASSO,
+    Ridge, Random Forest et XGBoost."
+      )
+    ),
     
-    tabPanel("Écologie forestière", h2("Types de couverts forestiers")),
+    tabPanel("Écologie forestière", 
+             ecologie_ui()),
     
     tabPanel("Exploration des données", h2("Exploration des données")),
     
@@ -33,7 +85,6 @@ ui <- fluidPage(
 
 # Serveur
 server <- function(input, output, session) {
-  
 }
 
 # Lancement de l'application
