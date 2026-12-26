@@ -1,0 +1,44 @@
+/* Fond général */
+body {
+    background-color: #F7F9F5;
+    color: #26352C;
+    font-family: Arial, sans-serif;
+}
+
+/* Titres */
+h2, h3, h4 {
+    color: #244B35;
+}
+
+/* Menu latéral */
+.well {
+    background-color: #FFFFFF;
+    border: 1px solid #DCE5DA;
+    border-radius: 8px;
+    box-shadow: none;
+}
+
+/* Liens du menu */
+.nav-pills > li > a {
+    color: #355C43;
+    border-radius: 6px;
+    padding: 12px 15px;
+}
+
+/* Page sélectionnée */
+.nav-pills > li.active > a,
+.nav-pills > li.active > a:hover,
+.nav-pills > li.active > a:focus {
+    background-color: #244B35;
+    color: white;
+}
+
+/* Survol */
+.nav-pills > li > a:hover {
+    background-color: #E5EDE1;
+}
+
+/* Espacement */
+.container-fluid {
+    padding: 25px;
+}
