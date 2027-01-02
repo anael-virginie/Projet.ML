@@ -1,10 +1,13 @@
 library(shiny)
 library(data.table)
+library(ggplot2)
+library(plotly)
 
 # SET UP ----
 # Scripts import
-source("functions.R")
-source("ecologie.R")
+source("functions.R", local = TRUE)
+source("ecologie.R", local = TRUE)
+source("exploration.R", local = TRUE)
 # Importation des données
 covtype <- load_covtype("../data/covtype.data.gz")
 # Documentation du dataset
@@ -67,11 +70,10 @@ ui <- fluidPage(
     tabPanel("Écologie forestière", 
              ecologie_ui()),
     
-    tabPanel("Exploration des données", h2("Exploration des données")),
-    
-    tabPanel("ACP", h2("Analyse en composantes principales")),
-    
-    tabPanel("AFD", h2("Analyse factorielle discriminante")),
+    tabPanel(
+      "Exploration des données",
+      exploration_ui()
+    ),
     
     tabPanel("Méthodologie", h2("Méthodologie")),
     
@@ -85,6 +87,11 @@ ui <- fluidPage(
 
 # Serveur
 server <- function(input, output, session) {
+  
+  topography_server(input, output, covtype)
+  soil_server(input, output, covtype)
+  wilderness_server(input, output, covtype)
+  
 }
 
 # Lancement de l'application
